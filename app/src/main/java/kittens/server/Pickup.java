@@ -20,10 +20,13 @@ import kittens.common.net.EntityState;
  */
 abstract class Pickup extends GameObject {
   protected final PickupEffect effect;
+  /** The one number each delivery counts down: a crate's health, or the seconds an item has left. */
+  protected double remaining;
 
-  protected Pickup(int id, Vec2 pos, Vec2 size, PickupEffect effect) {
+  protected Pickup(int id, Vec2 pos, Vec2 size, PickupEffect effect, double remaining) {
     super(id, pos, size);
     this.effect = effect;
+    this.remaining = remaining;
   }
 
   /** One step of whatever the delivery does on its own: expiring, drifting toward a kitten. */
@@ -55,11 +58,6 @@ abstract class Pickup extends GameObject {
 
   abstract EntityState toEntityState();
 
-  /** The one number each delivery counts down: a crate's health, or the seconds an item has left. */
-  protected abstract double remaining();
-
-  protected abstract void setRemaining(double remaining);
-
   Memento createMemento() {
     return new Memento(this);
   }
@@ -67,7 +65,7 @@ abstract class Pickup extends GameObject {
   void restore(Memento memento) {
     pos = memento.pos;
     alive = memento.alive;
-    setRemaining(memento.remaining);
+    remaining = memento.remaining;
   }
 
   /** The Memento: opaque to everyone but {@link Pickup}. */
@@ -79,7 +77,7 @@ abstract class Pickup extends GameObject {
     private Memento(Pickup pickup) {
       pos = pickup.pos;
       alive = pickup.alive;
-      remaining = pickup.remaining();
+      remaining = pickup.remaining;
     }
   }
 }

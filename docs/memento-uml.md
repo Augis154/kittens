@@ -3,7 +3,7 @@
 Pictures: [before](memento-before.svg) and [after](memento-after.svg), new elements in green.
 **New** below marks what Memento and the themed waves added. Only members that matter to the pattern
 are listed. Visibility: `+` public, `#` protected, `~` package, `-` private. The parameter `m` is
-`memento` in the code, `r` is `remaining`.
+`memento` in the code.
 
 ## Roles
 
@@ -78,7 +78,6 @@ Attributes:
 Operations:
 
 - `~ forWave(wave : int) : WavePlan  {static}`
-- `~ total() : int`
 
 ### SpawnDirector
 
@@ -161,46 +160,18 @@ Operations:
 Attributes:
 
 - `# effect : PickupEffect`
+- `# remaining : double` **new**
 
 Operations:
 
 - `~ createMemento() : Pickup.Memento` **new**
 - `~ restore(memento : Pickup.Memento) : void` **new**
-- `# remaining() : double  {abstract}` **new**
-- `# setRemaining(r : double) : void {abstract}` **new**
 
 ### SupplyCrate
 
-Attributes:
-
-- `- health : double`
-
-Operations:
-
-- `# remaining() : double` **new**
-- `# setRemaining(r : double) : void` **new**
-
 ### Loot
 
-Attributes:
-
-- `- life : double`
-
-Operations:
-
-- `# remaining() : double` **new**
-- `# setRemaining(r : double) : void` **new**
-
 ### EnemyDrop
-
-Attributes:
-
-- `- life : double`
-
-Operations:
-
-- `# remaining() : double` **new**
-- `# setRemaining(r : double) : void` **new**
 
 ### WavePlan.Group (new)
 

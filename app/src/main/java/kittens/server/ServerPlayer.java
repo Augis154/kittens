@@ -255,12 +255,14 @@ final class ServerPlayer extends Actor {
 
   /** Stands a downed kitten up where it fell, with spawn grace; does nothing to one standing. */
   void revive(double health) {
-    if (isAlive()) {
-      return;
+    if (!isAlive()) {
+      standUp(health);
     }
-    this.health = Math.clamp(health, 1, maxHealth);
+  }
+
+  private void standUp(double health) {
+    this.health = health;
     alive = true;
-    respawnTimer = 0;
     invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
   }
 
@@ -289,16 +291,13 @@ final class ServerPlayer extends Actor {
   void restore(Memento memento) {
     pos = memento.pos;
     facing = memento.facing;
-    health = memento.health;
     doubleDamageTimer = memento.doubleDamageTimer;
     catnipTimer = memento.catnipTimer;
     shieldPoints = memento.shieldPoints;
     shieldTimer = memento.shieldTimer;
     nineLives = memento.nineLives;
     arsenal.restore(memento.arsenal);
-    alive = true;
-    respawnTimer = 0;
-    invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
+    standUp(memento.health);
     clearIntent();
   }
 
@@ -312,10 +311,8 @@ final class ServerPlayer extends Actor {
 
   private void respawn() {
     pos = spawn;
-    health = maxHealth;
-    alive = true;
     arsenal.restock();
-    invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
+    standUp(maxHealth);
   }
 
   EntityState toEntityState() {

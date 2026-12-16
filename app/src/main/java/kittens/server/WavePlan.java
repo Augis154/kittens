@@ -26,7 +26,7 @@ record WavePlan(String title, List<Group> groups) {
   /** Five themes in rotation, each ending on a Horde; the budget grows with the wave number. */
   static WavePlan forWave(int wave) {
     int budget = 4 + 3 * wave;
-    return switch (Math.floorMod(wave - 1, 5)) {
+    return switch ((wave - 1) % 5) {
       case 0 -> new WavePlan("Skirmish", split(null, budget, 3, 1, 3));
       case 1 -> new WavePlan("Mouse Swarm", split(EntityKind.MOUSE, share(budget, 1.5), 3, 2, 4));
       case 2 -> new WavePlan("Rat Pack", split(EntityKind.RAT, share(budget, 0.8), 2, 1, 5));
@@ -36,10 +36,6 @@ record WavePlan(String title, List<Group> groups) {
           new Group(null, budget / 4, 1, 3)));
       default -> new WavePlan("Horde", split(null, share(budget, 1.5), 3, 1, 2));
     };
-  }
-
-  int total() {
-    return groups.stream().mapToInt(Group::count).sum();
   }
 
   private static int share(int budget, double factor) {

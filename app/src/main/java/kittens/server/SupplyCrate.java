@@ -17,10 +17,8 @@ import kittens.common.net.EntityState;
 final class SupplyCrate extends Pickup {
   private static final Vec2 SIZE = Vec2.of(GameConfig.CRATE_SIZE, GameConfig.CRATE_SIZE);
 
-  private double health = GameConfig.CRATE_HEALTH;
-
   SupplyCrate(int id, Vec2 pos, PickupEffect contents) {
-    super(id, pos, SIZE, contents);
+    super(id, pos, SIZE, contents, GameConfig.CRATE_HEALTH);
   }
 
   /** Crates wait to be found; they never expire. */
@@ -43,31 +41,21 @@ final class SupplyCrate extends Pickup {
     if (!isAlive() || damage <= 0) {
       return;
     }
-    health -= damage;
-    if (health <= 0) {
-      health = 0;
+    remaining -= damage;
+    if (remaining <= 0) {
+      remaining = 0;
       kill();
     }
   }
 
   @Override
   Pickup release(int id) {
-    return health <= 0 ? new Loot(id, pos, effect) : null;
+    return remaining <= 0 ? new Loot(id, pos, effect) : null;
   }
 
   /** {@code hp} is the crate's real health, so the client can crack it as it takes hits. */
   @Override
   EntityState toEntityState() {
-    return new EntityState(id, EntityKind.CRATE, pos.x, pos.y, 0f, (float) health, -1, 0f, 0);
-  }
-
-  @Override
-  protected double remaining() {
-    return health;
-  }
-
-  @Override
-  protected void setRemaining(double remaining) {
-    health = remaining;
+    return new EntityState(id, EntityKind.CRATE, pos.x, pos.y, 0f, (float) remaining, -1, 0f, 0);
   }
 }

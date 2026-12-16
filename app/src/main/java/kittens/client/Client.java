@@ -182,9 +182,10 @@ public final class Client extends JPanel {
     if (hp < heardHp) {
       events.publish(new GameEvent.PlayerHurt());
     }
-    // The spare life vanishing while the kitten still stands means it just caught a lethal hit.
+    // The spare life vanishing while the kitten still stands means it just caught a lethal hit, unless
+    // a rewind took it back: that always lands in an intermission, when nothing can hit.
     boolean nineLives = f.buffs().nineLives();
-    if (heardNineLives && !nineLives && hp > 0f) {
+    if (heardNineLives && !nineLives && hp > 0f && f.intermission() <= 0f) {
       events.publish(new GameEvent.LifeSaved());
     }
     heardNineLives = nineLives;

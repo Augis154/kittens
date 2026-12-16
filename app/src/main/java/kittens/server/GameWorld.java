@@ -198,7 +198,7 @@ final class GameWorld {
 
   /** Seconds until a wiped team is rewound; 0 when nobody is waiting for that. */
   double rewindIn() {
-    return wiped ? rewindTimer : 0;
+    return rewindTimer;
   }
 
   /** How often the match was rewound, which is how clients tell a rewind from a massacre. */

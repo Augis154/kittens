@@ -99,7 +99,6 @@ final class SpawnDirector {
     prepareWave(memento.wave);
     intermissionTimer = RETRY_INTERMISSION;
     retry = true;
-    waveStarted = false;
   }
 
   /** Seconds until the next wave starts; 0 while one is running. Frozen while every player is down. */
@@ -153,7 +152,7 @@ final class SpawnDirector {
   private void startGroup(int index) {
     group = index;
     if (index < plan.groups().size()) {
-      remainingInGroup = (int) Math.max(1, Math.round(plan.groups().get(index).count() * pressure));
+      remainingInGroup = (int) Math.round(plan.groups().get(index).count() * pressure);
     }
   }
 
