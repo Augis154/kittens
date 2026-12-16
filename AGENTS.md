@@ -22,11 +22,11 @@ intent. Two constraints from it shape everything here:
    `AssetManager`, Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
    Abstract Factory in `WeaponFactory`, Builder in `TileMap`, Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
-   Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*),
+   Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
+   Responsibility in player damage (`DamageHandler` links, see *Collision*),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
-   touching those classes. Before/after class diagrams for the Abstract Factory, Observer and Facade
-   additions are in `docs/`.
+   touching those classes. Before/after class diagrams for the Chain of Responsibility are in `docs/`.
 
 ## Keeping this file current
 
@@ -133,7 +133,7 @@ else in `common` is the shared simulation both sides run.
 - **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads),
   `ServerLoop`, `GameWorld`,
   `ServerPlayer` (carries a `common.weapon.Arsenal` and the pickup buffs), `Projectile`, `Explosion`,
-  `SpawnDirector`, `PickupDirector`, and the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
+  `SpawnDirector`, `PickupDirector`, the damage chain (`DamageHandler` and its four links), and the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
   `EnemyDrop`, and `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`,
   `DoubleDamageEffect`, `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`).
 - **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`),
@@ -491,7 +491,11 @@ Rules worth knowing before touching them:
   and `GameWorld.explode` are currently dead code. That is intentional, not rot.
 - Player damage immunity (spawn grace and the post-hit i-frame) shares one timer on `ServerPlayer`
   and is surfaced per-entity as `invulnerableFor` so teammates can see who is protected. All damage
-  funnels through `ServerPlayer.damage`, so new damage sources get it for free.
+  funnels through `ServerPlayer.damage`, so new damage sources get it for free. That method runs
+  the `DamageHandler` chain: `InvulnerabilityHandler` → `ShieldHandler` → `NineLivesHandler` →
+  `HealthHandler`. A new damage rule is a new link, placed deliberately; handlers are stateless and
+  shared, so per-kitten state stays on `ServerPlayer`. A fully shielded hit still reaches
+  `HealthHandler` as zero, which is what starts its post-hit immunity.
 - **One liveness flag.** `GameObject.isAlive()` is the only way to ask whether anything is still in
   play; `Actor.damage` clears it at zero health and `ServerPlayer.respawn` sets it back. Knockback
   likewise lives once, on `Actor` (`applyKnockback`/`decayKnockback`), for players and enemies alike.

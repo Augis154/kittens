@@ -23,6 +23,12 @@ import kittens.common.weapon.WeaponFactory;
 final class ServerPlayer extends Actor {
   /** Cap on catch-up so a burst of queued inputs can't teleport a player in one tick. */
   private static final int MAX_INPUTS_PER_TICK = 5;
+  /**
+   * How a hit is resolved (Chain of Responsibility). Order matters: immunity before anything is
+   * spent, the shield before Nine Lives, so a spare life only goes on damage the shield missed.
+   */
+  private static final DamageHandler DAMAGE_CHAIN = new InvulnerabilityHandler(
+      new ShieldHandler(new NineLivesHandler(new HealthHandler())));
 
   private final Vec2 spawn;
   private final ConcurrentLinkedQueue<InputCommand> inbox = new ConcurrentLinkedQueue<>();
@@ -184,27 +190,35 @@ final class ServerPlayer extends Actor {
     nineLives = true;
   }
 
-  /**
-   * After spawn grace and the i-frame, a shield soaks the hit first; a blow the shield did not cover
-   * that would down the kitten spends Nine Lives instead, leaving it standing with fresh grace.
-   */
+  /** Resolved by {@link #DAMAGE_CHAIN}. */
   @Override
   public void damage(double amount) {
-    if (!isAlive() || invulnerableTimer > 0 || amount <= 0) {
-      return;
-    }
+    DAMAGE_CHAIN.handle(this, amount);
+  }
+
+  boolean isInvulnerable() {
+    return invulnerableTimer > 0;
+  }
+
+  /** Takes what the shield can cover out of the shield, and returns how much that was. */
+  double soakWithShield(double amount) {
     double soaked = Math.min(shieldPoints, amount);
     shieldPoints -= soaked;
-    amount -= soaked;
     if (shieldPoints <= 0) {
       shieldTimer = 0;
     }
-    if (amount > 0 && amount >= health && nineLives) {
-      nineLives = false;
-      health = GameConfig.NINE_LIVES_HEALTH;
-      invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
-      return;
-    }
+    return soaked;
+  }
+
+  /** Uses up the spare life: left standing, with fresh spawn grace. */
+  void spendNineLives() {
+    nineLives = false;
+    health = GameConfig.NINE_LIVES_HEALTH;
+    invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
+  }
+
+  /** Applies a hit to health, then either downs the kitten or starts the post-hit immunity. */
+  void loseHealth(double amount) {
     super.damage(amount);
     if (!isAlive()) {
       firing = false;
