@@ -1,7 +1,10 @@
 package kittens.server;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import kittens.common.GameConfig;
@@ -23,8 +26,14 @@ import kittens.common.weapon.WeaponFactory;
  * The authoritative simulation, a Facade over players, enemies, projectiles, pickups and the map.
  * Everything is mutated on the loop thread except {@link #addPlayer}/{@link #removePlayer}, which
  * arrive from reader threads — hence only {@code players} is a concurrent collection.
+ *
+ * <p>Also the Originator of the Memento pattern: {@link #createMemento} gathers a {@link Memento} from
+ * every part with state worth keeping, and {@link #restore} hands each back to its owner.
  */
 final class GameWorld {
+  /** How long a wiped team sees what happened before the wave is rewound. */
+  private static final double REWIND_DELAY = 2.5;
+
   private final TileMap map;
   private final ConcurrentHashMap<Integer, ServerPlayer> players = new ConcurrentHashMap<>();
   private final List<Enemy> enemies = new ArrayList<>();
@@ -38,6 +47,9 @@ final class GameWorld {
   /** Shared by crates, the loot they release and enemy drops, so their ids never collide. */
   private int nextPickupId = GameConfig.PICKUP_ID_BASE;
   private long tick;
+  private boolean wiped;
+  private double rewindTimer;
+  private int rewinds;
 
   GameWorld(TileMap map) {
     this.map = map;
@@ -103,7 +115,14 @@ final class GameWorld {
       pickups.add(crate);
     }
 
-    Enemy spawned = spawnDirector.tick(dt, map, players.values(), enemies);
+    int waveBefore = spawnDirector.wave();
+    // Held during a wipe: a kitten respawning or joining in that pause must not clear the wave that is
+    // about to be rewound.
+    Enemy spawned = wiped ? null : spawnDirector.tick(dt, map, players.values(), enemies);
+    if (spawnDirector.wave() > waveBefore) {
+      // A checkpoint taken at 5 health would be a trap nobody could fight their way out of.
+      players.values().forEach(ServerPlayer::recover);
+    }
     if (spawned != null) {
       enemies.add(spawned);
     }
@@ -154,6 +173,70 @@ final class GameWorld {
     explosions.removeIf(ex -> !ex.isAlive());
     pickups.removeIf(pk -> !pk.isAlive());
     pickups.addAll(leftBehind);
+    trackWipe(dt);
+  }
+
+  /** Latched: a kitten whose respawn falls due during the countdown does not call the rewind off. */
+  private void trackWipe(double dt) {
+    if (wiped) {
+      rewindTimer = Math.max(0, rewindTimer - dt);
+    } else if (!players.isEmpty() && players.values().stream().noneMatch(ServerPlayer::isAlive)) {
+      wiped = true;
+      rewindTimer = REWIND_DELAY;
+    }
+  }
+
+  /** See {@link SpawnDirector#consumeWaveStarted}. */
+  boolean consumeWaveStarted() {
+    return spawnDirector.consumeWaveStarted();
+  }
+
+  /** Whether every kitten went down and the pause after it is over. */
+  boolean rewindDue() {
+    return wiped && rewindTimer <= 0;
+  }
+
+  /** Seconds until a wiped team is rewound; 0 when nobody is waiting for that. */
+  double rewindIn() {
+    return rewindTimer;
+  }
+
+  /** How often the match was rewound, which is how clients tell a rewind from a massacre. */
+  int rewinds() {
+    return rewinds;
+  }
+
+  Memento createMemento() {
+    return new Memento(this);
+  }
+
+  /**
+   * Back to the saved moment. The tick and the id counters keep running: a client must never see an
+   * older tick, or an id it knows on a different thing. Kittens who joined since start over, and
+   * those who left are skipped.
+   */
+  void restore(Memento memento) {
+    enemies.clear();
+    projectiles.clear();
+    explosions.clear();
+    pickups.clear();
+    memento.pickups.forEach((pickup, saved) -> {
+      pickup.restore(saved);
+      pickups.add(pickup);
+    });
+    for (ServerPlayer p : players.values()) {
+      ServerPlayer.Memento saved = memento.players.get(p.id());
+      if (saved != null) {
+        p.restore(saved);
+      } else {
+        p.restartFresh();
+      }
+    }
+    spawnDirector.restore(memento.spawnDirector);
+    pickupDirector.restore(memento.pickupDirector);
+    wiped = false;
+    rewindTimer = 0;
+    rewinds++;
   }
 
   private int nextPickupId() {
@@ -248,13 +331,15 @@ final class GameWorld {
     }
     int wave = spawnDirector.wave();
     float intermission = (float) spawnDirector.intermission();
+    String title = spawnDirector.title();
     List<PlayerInfo> roster = new ArrayList<>();
     for (ServerPlayer p : players.values()) {
       roster.add(p.info());
     }
     ServerPlayer viewer = players.get(viewerId);
     if (viewer == null) {
-      return new Snapshot(tick, -1, entities, 0, 0f, wave, intermission, roster, null, null, null);
+      return new Snapshot(tick, -1, entities, 0, 0f, wave, intermission, title, 0f,
+          (float) rewindIn(), rewinds, roster, null, null, null);
     }
     Arsenal arsenal = viewer.arsenal();
     List<Integer> magazines = new ArrayList<>(arsenal.size());
@@ -264,7 +349,27 @@ final class GameWorld {
       reserves.add(arsenal.reserve(slot));
     }
     return new Snapshot(tick, viewer.lastProcessedSeq(), entities, arsenal.ammo(),
-        arsenal.reloadProgress(), wave, intermission, roster, magazines, reserves,
-        viewer.buffState());
+        arsenal.reloadProgress(), wave, intermission, title, (float) viewer.respawnIn(),
+        (float) rewindIn(), rewinds, roster, magazines, reserves, viewer.buffState());
+  }
+
+  /**
+   * The Memento: the match as a wave began, made of its parts' own mementos. Opaque to everyone but
+   * {@link GameWorld}, and the nested ones are opaque even to it. No enemies, bullets or blasts: a
+   * wave starts with none worth keeping.
+   */
+  static final class Memento {
+    private final Map<Integer, ServerPlayer.Memento> players = new HashMap<>();
+    /** Keyed by the pickup itself, so one that was taken or broken since can be put back. */
+    private final Map<Pickup, Pickup.Memento> pickups = new LinkedHashMap<>();
+    private final SpawnDirector.Memento spawnDirector;
+    private final PickupDirector.Memento pickupDirector;
+
+    private Memento(GameWorld world) {
+      world.players.forEach((id, p) -> players.put(id, p.createMemento()));
+      world.pickups.forEach(pk -> pickups.put(pk, pk.createMemento()));
+      spawnDirector = world.spawnDirector.createMemento();
+      pickupDirector = world.pickupDirector.createMemento();
+    }
   }
 }

@@ -15,13 +15,18 @@ import kittens.common.net.EntityState;
  *
  * <p>A pickup is only taken if its effect would do something: a kitten at full health walks over a
  * medkit. It dies the moment it is taken, so two kittens can never share one.
+ *
+ * <p>Also a Memento Originator, so a rewind can put back one that was taken, broken or expired since.
  */
 abstract class Pickup extends GameObject {
   protected final PickupEffect effect;
+  /** The one number each delivery counts down: a crate's health, or the seconds an item has left. */
+  protected double remaining;
 
-  protected Pickup(int id, Vec2 pos, Vec2 size, PickupEffect effect) {
+  protected Pickup(int id, Vec2 pos, Vec2 size, PickupEffect effect, double remaining) {
     super(id, pos, size);
     this.effect = effect;
+    this.remaining = remaining;
   }
 
   /** One step of whatever the delivery does on its own: expiring, drifting toward a kitten. */
@@ -52,4 +57,27 @@ abstract class Pickup extends GameObject {
   }
 
   abstract EntityState toEntityState();
+
+  Memento createMemento() {
+    return new Memento(this);
+  }
+
+  void restore(Memento memento) {
+    pos = memento.pos;
+    alive = memento.alive;
+    remaining = memento.remaining;
+  }
+
+  /** The Memento: opaque to everyone but {@link Pickup}. */
+  static final class Memento {
+    private final Vec2 pos;
+    private final boolean alive;
+    private final double remaining;
+
+    private Memento(Pickup pickup) {
+      pos = pickup.pos;
+      alive = pickup.alive;
+      remaining = pickup.remaining;
+    }
+  }
 }

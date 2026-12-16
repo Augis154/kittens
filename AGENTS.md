@@ -23,10 +23,10 @@ intent. Two constraints from it shape everything here:
    Abstract Factory in `WeaponFactory`, Builder in `TileMap`, Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*),
+   Memento in the wave checkpoints (`GameWorld.Memento`, kept by `CheckpointKeeper`, see *Checkpoints*),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
-   touching those classes. Before/after class diagrams for the Abstract Factory, Observer and Facade
-   additions are in `docs/`.
+   touching those classes.
 
 ## Keeping this file current
 
@@ -133,7 +133,8 @@ else in `common` is the shared simulation both sides run.
 - **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads),
   `ServerLoop`, `GameWorld`,
   `ServerPlayer` (carries a `common.weapon.Arsenal` and the pickup buffs), `Projectile`, `Explosion`,
-  `SpawnDirector`, `PickupDirector`, and the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
+  `SpawnDirector`, `WavePlan` (what each wave is made of), `CheckpointKeeper`, `PickupDirector`, and
+  the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
   `EnemyDrop`, and `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`,
   `DoubleDamageEffect`, `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`).
 - **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`),
@@ -192,12 +193,15 @@ footprint so the camera still has somewhere to scroll.
 
 `ServerLoop` is a fixed-timestep accumulator on a daemon thread at `GameConfig.TICK_HZ` (30 Hz).
 Each tick `GameWorld.tick(dt)` runs a fixed pipeline — players → weapon fire → pickups → spawn
-director → enemies → projectiles → explosion detonation → cull — then `Server.tick` sends **one
+director → enemies → projectiles → explosion detonation → cull → wipe check — then `Server.tick` lets
+`CheckpointKeeper` save or rewind, and sends **one
 snapshot per client**, because `ackSeq` and the `viewer*` fields — the drawn weapon's ammo and reload,
 every slot's magazine and reserve, and the recipient's own `BuffState` — are all recipient-specific.
 `wave` and `intermission` (seconds to the next wave, 0 while one runs) ride on every snapshot too but
 are the same for everyone; they come from `SpawnDirector.wave()`/`intermission()` and reach the HUD
-through `GameClient.Frame`. The countdown only advances while someone is alive, so it freezes while
+through `GameClient.Frame`. So do `waveTitle`, `rewindIn` (seconds until a wiped team is rewound) and
+`rewinds`; `respawnIn` is the recipient's own. When `rewinds` changes, `WorldView` forgets everything it
+was tracking, or every enemy the rewind removed would be reported as killed. The countdown only advances while someone is alive, so it freezes while
 every player is downed.
 
 `Client` renders at the player's `DisplayPrefs.fps` (180 by default) but sends input at exactly
@@ -361,20 +365,22 @@ correctly at this map size and is never stale.
 
 ### Waves
 
-`SpawnDirector` runs the wave clock: an intermission, then one enemy at a time until the wave's budget
-is spent, then it waits for every enemy to die before the next intermission. `EnemyFactory` picks the
-kind from a per-wave weighted table and creates it by cloning registered archetype prototypes
+`SpawnDirector` runs the wave clock: an intermission, then the groups of the wave's `WavePlan` one after
+another, one enemy at a time, then it waits for every enemy to die before the next intermission.
+`WavePlan.forWave` rotates five themes and depends on the wave number alone, so a rewound wave has the
+same groups. A group names its kind, or leaves it to `EnemyFactory`'s per-wave weighted table; either
+way the factory creates it by cloning registered archetype prototypes
 (Prototype pattern); enemy stats never scale, only count, mix and cadence do.
 
 **Difficulty scales with the number of connected players**, by `PER_PLAYER_SCALE` (1.5) compounding per
 extra player: x1, x1.5, x2.25, x3.375. That multiplier ("pressure") applies to three things together —
-the wave's enemy budget, the cap on enemies alive at once, and the spawn rate (the cooldown is divided
+the size of each group in the wave, the cap on enemies alive at once, and the spawn rate (the cooldown is divided
 by it). All three, because scaling the count alone just spreads the same trickle across more guns.
 
 - **It is sampled once, when a wave starts**, from `players.size()` — connected, so a downed player
   still counts and the multiplier does not flicker as people go down and respawn. A player who joins
   mid-wave does not resize the wave running; they count from the next. Wave 1 is prepared in the
-  constructor before anyone has joined, which is why the budget is set at the end of the intermission
+  constructor before anyone has joined, which is why group sizes are set as the groups start
   rather than in `prepareWave`.
 - **The clock freezes while every player is downed**, including the intermission countdown.
 - Spawn tiles are chosen at least `MIN_SPAWN_DIST` from every *living* player, so enemies can appear
@@ -382,6 +388,27 @@ by it). All three, because scaling the count alone just spreads the same trickle
 
 `wave` and `intermission` are published on every `Snapshot`; the multiplier itself is not, so the HUD
 cannot show it.
+
+### Checkpoints
+
+When every connected kitten is down the match goes back to the start of the wave (Memento pattern). In
+solo play that is every death; with teammates a downed kitten gets up after `GameConfig.RESPAWN_DELAY`.
+
+- **Roles:** `GameWorld` is the Originator (`createMemento`/`restore`) and `CheckpointKeeper` the
+  Caretaker. `ServerPlayer`, `Arsenal`, `SpawnDirector`, `PickupDirector` and `Pickup` are originators of
+  their own part, nested inside `GameWorld.Memento`. Every memento has only private members, so nobody
+  but its originator can read it; do not add getters.
+- **New state that should survive a rewind has to be added to its class's `Memento`.** Nothing warns you
+  when one is forgotten.
+- **Saved as a wave starts**, when no enemy exists, which is why enemies are not in it. Starting a rewound
+  wave does not save again, so repeated wipes return to the same point.
+- **Never rolled back:** the tick, every id counter, and `lastProcessedSeq`. Clients assume all three only
+  move forward.
+- **The wipe is latched**, so a respawn falling due during the pause does not call the rewind off,
+  and the wave clock is held until then so the wave cannot be cleared in the meantime.
+- Clearing a wave revives and heals everyone (`ServerPlayer.recover`); otherwise a checkpoint at 5 health
+  could not be won. `ServerPlayer.revive` stands a kitten up where it fell and is the hook for a
+  teammate revive.
 
 ### Pickups
 

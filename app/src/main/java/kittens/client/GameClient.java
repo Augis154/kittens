@@ -35,10 +35,11 @@ final class GameClient {
    * bottomless.
    */
   record Frame(long tick, long ackSeq, int ammo, float reload, int wave, float intermission,
+      String waveTitle, float respawnIn, float rewindIn, int rewinds,
       Map<Integer, EntityState> entities, Map<Integer, PlayerInfo> players,
       List<Integer> magazines, List<Integer> reserves, BuffState buffs) {
-    static final Frame EMPTY = new Frame(-1, -1, 0, 0f, 0, 0f, Map.of(), Map.of(), List.of(),
-        List.of(), BuffState.NONE);
+    static final Frame EMPTY = new Frame(-1, -1, 0, 0f, 0, 0f, "", 0f, 0f, 0, Map.of(),
+        Map.of(), List.of(), List.of(), BuffState.NONE);
 
     static Frame of(Snapshot s) {
       Map<Integer, EntityState> byId = new LinkedHashMap<>();
@@ -50,7 +51,8 @@ final class GameClient {
         roster.put(p.id(), p);
       }
       return new Frame(s.tick(), s.ackSeq(), s.viewerAmmo(), s.viewerReload(), s.wave(),
-          s.intermission(), Collections.unmodifiableMap(byId), Collections.unmodifiableMap(roster),
+          s.intermission(), s.waveTitle(), s.respawnIn(), s.rewindIn(), s.rewinds(),
+          Collections.unmodifiableMap(byId), Collections.unmodifiableMap(roster),
           s.viewerMagazines(), s.viewerReserves(), s.viewerBuffs());
     }
 

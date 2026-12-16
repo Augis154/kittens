@@ -55,6 +55,9 @@ final class Hud {
       int enemyCount,
       int wave,
       float intermission,
+      String waveTitle,
+      float respawnIn,
+      float rewindIn,
       boolean connected,
       boolean downed,
       int cursorX,
@@ -91,9 +94,12 @@ final class Hud {
 
     float frac = Math.clamp(v.hp() / (float) GameConfig.PLAYER_MAX_HEALTH, 0f, 1f);
     // Full-screen states go under the panels so health and ammo stay readable.
-    if (v.downed()) {
+    if (v.rewindIn() > 0f) {
       vignette(g, width, height, Theme.alpha(Theme.DANGER, 0.45f));
-      drawCurtain(g, width, height, "DOWNED", "respawning at your spawn point…", Theme.DANGER);
+      drawCurtain(g, width, height, "ALL KITTENS DOWN", "rewinding to wave " + v.wave(), Theme.DANGER);
+    } else if (v.downed()) {
+      vignette(g, width, height, Theme.alpha(Theme.DANGER, 0.45f));
+      drawCurtain(g, width, height, "DOWNED", "respawning in " + (int) Math.ceil(v.respawnIn()) + "s", Theme.DANGER);
     } else if (frac < LOW_HEALTH) {
       float severity = 1f - frac / LOW_HEALTH;
       float pulse = (float) (0.65 + 0.35 * Math.sin(System.nanoTime() / 1e9 * 6.0));
@@ -182,9 +188,10 @@ final class Hud {
   private void drawWave(Graphics2D g, int width, View v) {
     boolean incoming = v.intermission() > 0f;
     // Whole seconds, rounded up: a tenths counter ticking at 180 FPS is unreadable noise.
+    String name = "WAVE " + v.wave() + "  \u00b7  " + v.waveTitle();
     String text = incoming
-        ? "WAVE " + v.wave() + "  \u00b7  starts in " + (int) Math.ceil(v.intermission()) + "s"
-        : "WAVE " + v.wave();
+        ? name + "  \u00b7  starts in " + (int) Math.ceil(v.intermission()) + "s"
+        : name;
     int w = Theme.textWidth(g, Theme.FONT_LABEL, text) + 28;
     int x = (width - w) / 2;
     Theme.panel(g, x, MARGIN, w, 34);

@@ -12,7 +12,8 @@ import kittens.common.map.TileMap;
 import kittens.common.math.Vec2;
 
 /**
- * Wave progression and enemy spawning; delegates enemy instantiation to {@link EnemyFactory}.
+ * Wave progression and enemy spawning: runs each {@link WavePlan} group by group and delegates enemy
+ * instantiation to {@link EnemyFactory}. A Memento Originator, so a wiped team can retry the wave.
  * Cadence, caps and spacing are private constants rather than {@code GameConfig} because no client
  * has to agree on them.
  */
@@ -30,18 +31,25 @@ final class SpawnDirector {
    * Scaling the count alone would only spread the same trickle across more guns.
    */
   private static final double PER_PLAYER_SCALE = 1.5;
+  /** Countdown before a rewound wave: shorter than a normal intermission, as nothing is left to loot. */
+  private static final double RETRY_INTERMISSION = 2.0;
 
   private final Random random = new Random();
   private final EnemyFactory enemyFactory;
   private int nextEnemyId = GameConfig.ENEMY_ID_BASE;
 
   private int wave;
-  private int remainingInWave;
+  private WavePlan plan;
+  private int group;
+  private int remainingInGroup;
   /** The player multiplier, fixed when a wave starts so its size cannot drift mid-wave. */
   private double pressure = 1.0;
   private double spawnCooldown;
   private double intermissionTimer;
   private boolean waveInProgress;
+  /** The wave being counted down to was started before, so starting it again is not a new checkpoint. */
+  private boolean retry;
+  private boolean waveStarted;
 
   SpawnDirector() {
     this(new EnemyFactory());
@@ -54,6 +62,8 @@ final class SpawnDirector {
 
   private void prepareWave(int number) {
     wave = number;
+    plan = WavePlan.forWave(number);
+    retry = false;
     intermissionTimer = number == 1 ? 2.0 : 3.5;
     waveInProgress = false;
   }
@@ -66,6 +76,29 @@ final class SpawnDirector {
   /** The wave now running, or the one the intermission is counting down to. */
   int wave() {
     return wave;
+  }
+
+  /** The theme of {@link #wave()}. */
+  String title() {
+    return plan.title();
+  }
+
+  /** Whether a wave began since the last call, not counting a retry of one; clears the flag. */
+  boolean consumeWaveStarted() {
+    boolean started = waveStarted;
+    waveStarted = false;
+    return started;
+  }
+
+  Memento createMemento() {
+    return new Memento(this);
+  }
+
+  /** Back to a short countdown before the saved wave; its size is worked out again when it starts. */
+  void restore(Memento memento) {
+    prepareWave(memento.wave);
+    intermissionTimer = RETRY_INTERMISSION;
+    retry = true;
   }
 
   /** Seconds until the next wave starts; 0 while one is running. Frozen while every player is down. */
@@ -86,24 +119,41 @@ final class SpawnDirector {
         waveInProgress = true;
         spawnCooldown = 0;
         pressure = pressureFor(players.size());
-        remainingInWave = (int) Math.round((4 + 3 * wave) * pressure);
+        startGroup(0);
+        waveStarted = !retry;
       }
       return null;
     }
-    if (remainingInWave <= 0 && active.isEmpty()) {
+    boolean allSpawned = group >= plan.groups().size();
+    if (allSpawned && active.isEmpty()) {
       prepareWave(wave + 1);
       return null;
     }
     spawnCooldown -= dt;
     int maxActive = (int) Math.round(MAX_ACTIVE_ENEMIES * pressure);
-    if (remainingInWave <= 0 || active.size() >= maxActive || spawnCooldown > 0) {
+    if (allSpawned || active.size() >= maxActive || spawnCooldown > 0) {
       return null;
     }
-    spawnCooldown = Math.max(0.5, 1.2 - wave * 0.05 + random.nextDouble() * 0.3) / pressure;
-    remainingInWave--;
+    WavePlan.Group current = plan.groups().get(group);
+    spawnCooldown = Math.max(0.5, 1.2 - wave * 0.05 + random.nextDouble() * 0.3)
+        / (pressure * current.rate());
+    remainingInGroup--;
+    if (remainingInGroup <= 0) {
+      spawnCooldown += current.pause();
+      startGroup(group + 1);
+    }
 
     Vec2 at = selectSpawnPosition(map, players);
-    return enemyFactory.createForWave(wave, nextEnemyId++, at, random);
+    return current.kind() == null
+        ? enemyFactory.createForWave(wave, nextEnemyId++, at, random)
+        : enemyFactory.createEnemy(current.kind(), nextEnemyId++, at);
+  }
+
+  private void startGroup(int index) {
+    group = index;
+    if (index < plan.groups().size()) {
+      remainingInGroup = (int) Math.round(plan.groups().get(index).count() * pressure);
+    }
   }
 
   /** A random spawn point far from every living player, else the farthest one there is. */
@@ -131,5 +181,17 @@ final class SpawnDirector {
       }
     }
     return candidates.isEmpty() ? farthest : candidates.get(random.nextInt(candidates.size()));
+  }
+
+  /**
+   * The Memento: opaque to everyone but {@link SpawnDirector}. The number is enough, because
+   * {@link WavePlan} is derived from it.
+   */
+  static final class Memento {
+    private final int wave;
+
+    private Memento(SpawnDirector director) {
+      wave = director.wave;
+    }
   }
 }

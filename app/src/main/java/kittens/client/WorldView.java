@@ -50,12 +50,27 @@ final class WorldView {
   private final Map<Integer, EntityState> enemyLast = new HashMap<>();
   private final Map<Integer, EntityState> crateLast = new HashMap<>();
   private final Set<Integer> blastsHeard = new HashSet<>();
+  private int rewindsSeen;
 
   WorldView(GameEvents events) {
     this.events = events;
   }
 
-  void update(double dt, Map<Integer, EntityState> entities, int myPlayerId) {
+  /**
+   * {@code rewinds} is the server's count of rewinds. When it moves, the world was replaced rather than
+   * played on, so everything remembered is dropped first: otherwise every enemy the rewind removed
+   * would be reported as killed, and remote kittens would glide back instead of jumping.
+   */
+  void update(double dt, Map<Integer, EntityState> entities, int myPlayerId, int rewinds) {
+    if (rewinds != rewindsSeen) {
+      rewindsSeen = rewinds;
+      smoothed.clear();
+      bullets.clear();
+      pickupSeen.clear();
+      enemyLast.clear();
+      crateLast.clear();
+      blastsHeard.clear();
+    }
     smoothRemotes(entities, myPlayerId);
     updateBullets(dt, entities);
     trackEnemyDamage(entities);
