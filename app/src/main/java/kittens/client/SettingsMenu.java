@@ -25,7 +25,6 @@ import kittens.client.settings.DisplayPrefs;
 import kittens.client.settings.KeyBindings;
 import kittens.client.settings.Profile;
 import kittens.client.settings.Settings;
-import kittens.common.GameConfig;
 
 /**
  * The settings screen, opened with S from the arsenal menu and Esc from the game. Every change goes
@@ -59,8 +58,6 @@ final class SettingsMenu extends JPanel {
     }
   }
 
-  private enum Mode { BROWSE, NAME, KEY }
-
   private final Settings settings = Settings.get();
   private final AssetManager assets;
   private final Runnable onBack;
@@ -69,9 +66,7 @@ final class SettingsMenu extends JPanel {
   /** Screen x of each adjustable row's left arrow, for clicks; set while painting. */
   private final int[] leftArrowX;
   private int selected;
-  private Mode mode = Mode.BROWSE;
-  private Action capturing;
-  private final StringBuilder draft = new StringBuilder();
+  private SettingsState state = new BrowseState(this);
   private String notice;
 
   SettingsMenu(Dimension size, AssetManager assets, boolean inGame, Runnable onBack) {
@@ -86,13 +81,13 @@ final class SettingsMenu extends JPanel {
     addKeyListener(new KeyAdapter() {
       @Override
       public void keyPressed(KeyEvent e) {
-        onKey(e.getKeyCode());
+        state.keyPressed(e.getKeyCode());
         repaint();
       }
 
       @Override
       public void keyTyped(KeyEvent e) {
-        onTyped(e.getKeyChar());
+        state.keyTyped(e.getKeyChar());
         repaint();
       }
     });
@@ -100,15 +95,14 @@ final class SettingsMenu extends JPanel {
       @Override
       public void mouseMoved(MouseEvent e) {
         int hit = rowAt(e.getX(), e.getY());
-        if (mode == Mode.BROWSE && hit >= 0 && hit != selected) {
-          selected = hit;
-          repaint();
+        if (hit >= 0) {
+          state.hover(hit);
         }
       }
 
       @Override
       public void mouseClicked(MouseEvent e) {
-        onClick(e.getX(), e.getY());
+        state.click(e.getX(), e.getY());
         repaint();
       }
     };
@@ -121,7 +115,8 @@ final class SettingsMenu extends JPanel {
     KeyBindings keys = settings.keys();
     Profile profile = settings.profile();
     rows.add(new Row(0, "PLAYER", "Name",
-        () -> mode == Mode.NAME ? draft + "|" : profile.name(), null, null, this::editName));
+        () -> state.nameValue(profile.name()), null, null,
+        () -> setState(new NameEditState(this, profile))));
     List<String> colors = Profile.colors();
     rows.add(new Row(0, null, "Kitten", () -> colorTitle(profile.color()), null,
         dir -> profile.setColor(colors.get(
@@ -151,7 +146,8 @@ final class SettingsMenu extends JPanel {
     boolean first = true;
     for (Action a : Action.values()) {
       rows.add(new Row(1, first ? "CONTROLS" : null, a.title,
-          () -> capturing == a ? "press a key…" : keys.labels(a), null, null, () -> capture(a)));
+          () -> state.keyValue(a, keys.labels(a)), null, null,
+          () -> setState(new KeyCaptureState(this, keys, a))));
       first = false;
     }
     rows.add(new Row(1, "", "Reset controls", () -> "defaults", null, null, () -> {
@@ -160,51 +156,35 @@ final class SettingsMenu extends JPanel {
     }));
   }
 
-  // ---- input ----
+  // ---- what the states drive ----
 
-  private void onKey(int code) {
-    switch (mode) {
-      case KEY -> captureKey(code);
-      case NAME -> {
-        if (code == KeyEvent.VK_ENTER) {
-          settings.profile().setName(draft.toString());
-          mode = Mode.BROWSE;
-        } else if (code == KeyEvent.VK_ESCAPE) {
-          mode = Mode.BROWSE;
-        } else if (code == KeyEvent.VK_BACK_SPACE && !draft.isEmpty()) {
-          draft.setLength(draft.length() - 1);
-        }
-      }
-      case BROWSE -> {
-        switch (code) {
-          case KeyEvent.VK_UP -> select(selected - 1);
-          case KeyEvent.VK_DOWN -> select(selected + 1);
-          case KeyEvent.VK_LEFT -> change(-1);
-          case KeyEvent.VK_RIGHT -> change(1);
-          case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> activate();
-          case KeyEvent.VK_ESCAPE -> onBack.run();
-          default -> { }
-        }
-      }
+  void setState(SettingsState next) {
+    state = next;
+  }
+
+  void setNotice(String text) {
+    notice = text;
+  }
+
+  void back() {
+    onBack.run();
+  }
+
+  /** Selects the row under the mouse. */
+  void select(int row) {
+    if (row != selected) {
+      selected = row;
+      repaint();
     }
   }
 
-  /** Name characters arrive as typed characters, so the keyboard layout is respected. */
-  private void onTyped(char c) {
-    boolean allowed = Character.isLetterOrDigit(c) || c == ' ' || c == '_' || c == '-';
-    if (mode == Mode.NAME && allowed && draft.length() < GameConfig.MAX_NAME_LENGTH) {
-      draft.append(c);
-    }
+  /** Moves the selection, wrapping at both ends. */
+  void moveSelection(int by) {
+    selected = Math.floorMod(selected + by, rows.size());
   }
 
-  private void onClick(int x, int y) {
-    if (mode == Mode.NAME) {
-      settings.profile().setName(draft.toString()); // clicking away keeps what was typed
-      mode = Mode.BROWSE;
-    } else if (mode == Mode.KEY) {
-      cancelCapture();
-      return;
-    }
+  /** A click on a row's arrows steps it; anywhere else on the row activates it. */
+  void clickRow(int x, int y) {
     int hit = rowAt(x, y);
     if (hit < 0) {
       return;
@@ -219,11 +199,7 @@ final class SettingsMenu extends JPanel {
     }
   }
 
-  private void select(int index) {
-    selected = Math.floorMod(index, rows.size());
-  }
-
-  private void change(int dir) {
+  void change(int dir) {
     Row row = rows.get(selected);
     if (row.step() != null) {
       notice = null;
@@ -231,7 +207,7 @@ final class SettingsMenu extends JPanel {
     }
   }
 
-  private void activate() {
+  void activate() {
     Row row = rows.get(selected);
     notice = null;
     if (row.activate() != null) {
@@ -239,34 +215,6 @@ final class SettingsMenu extends JPanel {
     } else if (row.step() != null) {
       row.step().accept(1);
     }
-  }
-
-  private void editName() {
-    draft.setLength(0);
-    draft.append(settings.profile().name());
-    mode = Mode.NAME;
-  }
-
-  private void capture(Action action) {
-    capturing = action;
-    mode = Mode.KEY;
-  }
-
-  private void captureKey(int code) {
-    if (code == KeyEvent.VK_ESCAPE) {
-      cancelCapture();
-    } else if (code >= KeyEvent.VK_0 && code <= KeyEvent.VK_9) {
-      notice = "Number keys pick weapons, so they can't be bound. Press another key.";
-    } else {
-      settings.keys().rebind(capturing, code);
-      notice = capturing.title + " is now " + settings.keys().labels(capturing) + ".";
-      cancelCapture();
-    }
-  }
-
-  private void cancelCapture() {
-    capturing = null;
-    mode = Mode.BROWSE;
   }
 
   private int rowAt(int x, int y) {
@@ -317,16 +265,12 @@ final class SettingsMenu extends JPanel {
     if (notice != null) {
       centered(g, notice, Theme.FONT_LABEL, footerY - 28, Theme.WARN);
     }
-    centered(g, switch (mode) {
-      case BROWSE -> "Up/Down choose   ·   Left/Right change   ·   Enter edit or rebind   ·   Esc back";
-      case NAME -> "Type a name   ·   Enter saves   ·   Esc cancels";
-      case KEY -> "Press the new key for " + capturing.title + "   ·   Esc cancels";
-    }, Theme.FONT_SMALL, footerY, Theme.TEXT_FAINT);
+    centered(g, state.hint(), Theme.FONT_SMALL, footerY, Theme.TEXT_FAINT);
   }
 
   private void drawRow(Graphics2D g, int i, Row row, int x, int baseline) {
     boolean active = i == selected;
-    boolean editing = active && mode != Mode.BROWSE;
+    boolean editing = active && state.editing();
     Rectangle r = bounds[i];
     if (active) {
       Theme.panel(g, r.x, r.y, r.width, r.height, new Color(22, 32, 42, 205));

@@ -23,10 +23,11 @@ intent. Two constraints from it shape everything here:
    Abstract Factory in `WeaponFactory`, Builder in `TileMap`, Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
-   Responsibility in player damage (`DamageHandler` links, see *Collision*),
+   Responsibility in player damage (`DamageHandler` links, see *Collision*), State in `SettingsMenu`
+   (`SettingsState`),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
-   touching those classes. Before/after class diagrams for the Chain of Responsibility are in `docs/`.
+   touching those classes. Before/after class diagrams for the Chain of Responsibility and State are in `docs/`.
 
 ## Keeping this file current
 
@@ -147,7 +148,8 @@ else in `common` is the shared simulation both sides run.
   `Effects` and `SoundObserver` (the two observers that turn those events into visuals and sound),
   `Renderer` (arena drawing), `Hud` (screen-space overlay), `Theme` (palette, fonts, panel/text
   primitives), `AssetManager`, and the two menus: `ArsenalMenu` (pick an arsenal, then join) and
-  `SettingsMenu`.
+  `SettingsMenu`, whose input modes are the `SettingsState` classes (`BrowseState`, `NameEditState`,
+  `KeyCaptureState`).
 - **`client/events/`** — the Observer machinery: `GameEvent` (a sealed family of records),
   `GameObserver` and `GameEvents` (the subject observers subscribe to).
 - **`client/audio/`** — `SoundSystem` (the public entry point), `Sound`, `AudioControls` (a Facade
@@ -537,6 +539,10 @@ different times:
   a `ProfileUpdate` every time the menu closes. Before joining they simply ride on `Join`.
 - **Next launch:** the render scale. `Client.RENDER_SCALE` captures it once, because the window is
   never resized.
+
+Input handling differs by mode, so it lives in the `SettingsState` classes, which make their own
+transitions through `setState`; the menu keeps the rows, selection and painting. A new mode is a new
+state, not a flag on the menu.
 
 The menu's own keys (arrows, Enter, Esc) are fixed so a bad binding can always be undone. Opening it
 in game calls `InputHandler.release()`, because the match keeps running behind it.
