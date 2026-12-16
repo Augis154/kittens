@@ -11,14 +11,16 @@ import kittens.common.map.TileMap;
 import kittens.common.net.InputCommand;
 import kittens.common.net.Join;
 import kittens.common.net.JoinAccepted;
-import kittens.common.net.LoopbackListener;
 import kittens.common.net.Message;
 import kittens.common.net.PlayerInfo;
 import kittens.common.net.ProfileUpdate;
-import kittens.common.net.TcpListener;
-import kittens.common.net.Transport;
-import kittens.common.net.TransportListener;
+import kittens.common.net.transport.LoopbackListener;
+import kittens.common.net.transport.TcpListener;
+import kittens.common.net.transport.Transport;
+import kittens.common.net.transport.TransportListener;
 import kittens.common.weapon.WeaponFactory;
+import kittens.server.world.CheckpointKeeper;
+import kittens.server.world.GameWorld;
 
 /**
  * Accepts clients from a {@link TransportListener}, reads each on its own {@code client-<id>}

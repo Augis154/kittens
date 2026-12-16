@@ -85,8 +85,9 @@ $JDK/javac -cp app/build/classes/java/main -d /tmp/probe Probe.java
 $JDK/java -cp "app/build/classes/java/main:app/src/main/resources:/tmp/probe" Probe
 ```
 
-Put a probe in `package kittens.server` or `kittens.common.entity` when it needs package-private or
-`protected` access (`Projectile`, `ServerPlayer`, `GameWorld` are all package-private). The map
+Put a probe in the same package as the class it pokes (`kittens.server.world`,
+`kittens.common.entity`, ...) when it needs package-private or `protected` access; members stay
+package-private unless another package calls them. The map
 resource must be on the classpath, hence `app/src/main/resources`.
 
 When probing, be careful that the *probe* isn't what's wrong. Traps hit repeatedly in practice: a
@@ -104,7 +105,7 @@ that by ticking `Enemy` directly against immortal `Actor` targets instead.
 To *see* the client instead of measuring it, don't try to screen-grab: under WSLg the X11 root
 window is black, so `ffmpeg -f x11grab` captures nothing. Render the panel offscreen instead — build
 a `Client` on the EDT, `setSize` it to its preferred size, and `paint()` it into a `BufferedImage`.
-No window ever has to be shown. Such a probe needs `package kittens.client` for `GameClient`, and
+No window ever has to be shown. Such a probe needs `package kittens.client` for `Client`, and
 Gson on the classpath — `find ~/.gradle/caches -name 'gson-*.jar'` finds the jar Gradle already
 downloaded. Run the server in the same JVM through its loopback, not `Server.main`:
 `new GameClient(Server.getInstance().loopback().connect())` opens no port, so the probe still works
@@ -121,7 +122,7 @@ are silently dropped and the kitten never moves while the rest of the frame look
 ## Architecture
 
 Three packages under `app/src/main/java/kittens/`, with a hard rule: **`common` contains no
-rendering, and the only socket code in it is `common/net/TcpTransport` and `TcpListener`** — the
+rendering, and the only socket code in it is `common/net/transport/TcpTransport` and `TcpListener`** — the
 TCP adapters behind `Transport`/`TransportListener` (see *Transports*), used by both ends. Everything
 else in `common` is the shared simulation both sides run.
 
@@ -130,35 +131,38 @@ else in `common` is the shared simulation both sides run.
   (`GameObject` → `Actor` → `Enemy` → `Rat`/`Mouse`, `Prototype`, `EnemyFactory`, `MovementStrategy`), `weapon/`
   (`Weapon`, `WeaponFactory`, `Arsenal`; each family in its own subpackage — `standard/`, `scavenger/`),
   `sim/` (`Motion`, `PathField`),
-  `net/` (the DTOs, `EntityKind`, `MessageCodec`, and the transports: `Transport`,
+  `net/` (the DTOs, `EntityKind`, `MessageCodec`; `net/transport/` holds `Transport`,
   `TransportListener`, `TcpTransport`, `TcpListener`, `LoopbackTransport`, `LoopbackListener`),
   `GameConfig`.
-- **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads),
-  `ServerLoop`, `GameWorld`,
-  `ServerPlayer` (carries a `common.weapon.Arsenal` and the pickup buffs), `Projectile`, `Explosion`,
-  `SpawnDirector`, `WavePlan` (what each wave is made of), `CheckpointKeeper`, `PickupDirector`, the
-  damage chain (`DamageHandler` and its four links), `AreaVisitor` with `BlastVisitor`, and
-  the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
-  `EnemyDrop`, and `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`,
-  `DoubleDamageEffect`, `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`).
-- **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`),
+- **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads) and
+  `ServerLoop`, with the rest grouped by feature:
+  - `world/` — `GameWorld`, `ServerPlayer` (carries a `common.weapon.Arsenal` and the pickup buffs),
+    `Projectile`, `Explosion`, `CheckpointKeeper`, `AreaVisitor` with `BlastVisitor`.
+  - `damage/` — `DamageHandler` and its four links.
+  - `pickup/` — the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and `EnemyDrop`,
+    `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`, `DoubleDamageEffect`,
+    `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`), and `PickupDirector`.
+  - `wave/` — `SpawnDirector`, `WavePlan` (what each wave is made of).
+- **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`) and
   `Client` (window, timers, scene assembly; its `main` shows `ArsenalMenu` first and only connects
   once a family is picked — to the host, or offline to a `Server` started in the client's own
-  process), `InputHandler` (keys, mouse, cursor), `Predictor`
-  (local-player prediction and reconciliation), `Camera` (viewport, follow, world/screen
-  conversion), `WorldView` (between-snapshot smoothing, and diffing snapshots into game events),
-  `CatAppearance` (per-player Decorator chains selected from authoritative HP and fading blood
-  trails), `CatRenderer`/`BasicCatRenderer` and the wound decorators (client-only sprite layers),
-  `Effects` and `SoundObserver` (the two observers that turn those events into visuals and sound),
-  `Renderer` (arena drawing), `Hud` (screen-space overlay), `Theme` (palette, fonts, panel/text
-  primitives), `AssetManager`, and the two menus: `ArsenalMenu` (pick an arsenal, then join) and
-  `SettingsMenu`, whose input modes are the `SettingsState` classes (`BrowseState`, `NameEditState`,
-  `KeyCaptureState`).
+  process), with the rest grouped by feature:
+  - `game/` — `InputHandler` (keys, mouse, cursor), `Predictor` (local-player prediction and
+    reconciliation), `WorldView` (between-snapshot smoothing, and diffing snapshots into game events).
+  - `render/` — `Renderer` (arena drawing), `Hud` (screen-space overlay), `Camera` (viewport, follow,
+    world/screen conversion), `Theme` (palette, fonts, panel/text primitives), `AssetManager`,
+    `Effects` (the observer that turns events into visuals).
+  - `render/cat/` — `CatAppearance` (per-player Decorator chains selected from authoritative HP and
+    fading blood trails), `CatRenderer`/`BasicCatRenderer` and the wound decorators (client-only
+    sprite layers).
+  - `menu/` — `ArsenalMenu` (pick an arsenal, then join) and `SettingsMenu`, whose input modes are the
+    `SettingsState` classes (`BrowseState`, `NameEditState`, `KeyCaptureState`).
 - **`client/events/`** — the Observer machinery: `GameEvent` (a sealed family of records),
   `GameObserver` and `GameEvents` (the subject observers subscribe to).
 - **`client/audio/`** — `SoundSystem` (the public entry point), `Sound`, `AudioControls` (a Facade
   over the audio setting and the output), and the package-private `SoundBank` (synthesis), `Mixer`
-  (the output line) and `Voice` (one playing sound).
+  (the output line) and `Voice` (one playing sound). `SoundObserver` (the observer that turns events
+  into sound) is here too.
 - **`client/settings/`** — `Settings` (the public entry point) and its sections `Profile`,
   `KeyBindings` (with the `Action` enum), `AudioPrefs` and `DisplayPrefs`; `SettingsStore` is the
   file.
@@ -262,7 +266,7 @@ each in a `{"type":..,"data":..}` envelope so the DTOs stay plain data.
 ### Transports
 
 Neither end touches a socket directly. `Server` and `GameClient` are written against two Adapter
-Targets in `common/net` — `Transport` (one connection: `send`, a blocking `readLoop`, `close`) and
+Targets in `common/net/transport` — `Transport` (one connection: `send`, a blocking `readLoop`, `close`) and
 `TransportListener` (the server's `accept`) — and each has two adapters:
 
 - **TCP** — `TcpTransport` adapts a `Socket`'s byte streams (line framing, end-of-stream and
@@ -477,7 +481,7 @@ new visitor; a new kind of enemy or delivery is a new method that every visitor 
 
 ### Conventions
 
-- **Presentation goes through `client/Theme`, not literals.** Colours, fonts, and the panel/text
+- **Presentation goes through `client/render/Theme`, not literals.** Colours, fonts, and the panel/text
   primitives live there; it is client-only and deliberately *not* in `GameConfig`, which is for
   numbers both simulations must agree on. World drawing belongs in `Renderer`, kitten sprite
   layers in `CatRenderer` decorators, and screen overlays in `Hud`. Remote entity smoothing and event

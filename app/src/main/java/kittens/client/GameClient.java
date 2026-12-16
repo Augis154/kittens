@@ -19,7 +19,7 @@ import kittens.common.net.Message;
 import kittens.common.net.PlayerInfo;
 import kittens.common.net.ProfileUpdate;
 import kittens.common.net.Snapshot;
-import kittens.common.net.Transport;
+import kittens.common.net.transport.Transport;
 import kittens.common.weapon.Weapon;
 import kittens.common.weapon.WeaponFactory;
 
@@ -28,13 +28,13 @@ import kittens.common.weapon.WeaponFactory;
  * snapshot as one immutable {@link Frame} so the EDT always reads a consistent picture. It talks
  * through a {@link Transport} and cannot tell a server across the network from one in this process.
  */
-final class GameClient {
+public final class GameClient {
   /**
    * One received snapshot, with entities and the player roster indexed by id. {@code magazines} and
    * {@code reserves} are per slot of the local arsenal; a reserve of {@code Weapon.UNLIMITED} is
    * bottomless.
    */
-  record Frame(long tick, long ackSeq, int ammo, float reload, int wave, float intermission,
+  public record Frame(long tick, long ackSeq, int ammo, float reload, int wave, float intermission,
       String waveTitle, float respawnIn, float rewindIn, int rewinds,
       Map<Integer, EntityState> entities, Map<Integer, PlayerInfo> players,
       List<Integer> magazines, List<Integer> reserves, BuffState buffs) {
@@ -85,7 +85,7 @@ final class GameClient {
   private volatile TileMap map;
   private final CountDownLatch mapLatch = new CountDownLatch(1);
 
-  GameClient(Transport channel) {
+  public GameClient(Transport channel) {
     this.channel = channel;
   }
 
