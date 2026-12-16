@@ -406,7 +406,8 @@ solo play that is every death; with teammates a downed kitten gets up after `Gam
   wave does not save again, so repeated wipes return to the same point.
 - **Never rolled back:** the tick, every id counter, and `lastProcessedSeq`. Clients assume all three only
   move forward.
-- **The wipe is latched**, so a respawn falling due during the pause does not call the rewind off.
+- **The wipe is latched**, so a respawn falling due during the pause does not call the rewind off,
+  and the wave clock is held until then so the wave cannot be cleared in the meantime.
 - Clearing a wave revives and heals everyone (`ServerPlayer.recover`); otherwise a checkpoint at 5 health
   could not be won. `ServerPlayer.revive` stands a kitten up where it fell and is the hook for a
   teammate revive.

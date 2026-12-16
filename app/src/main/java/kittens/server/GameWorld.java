@@ -116,7 +116,9 @@ final class GameWorld {
     }
 
     int waveBefore = spawnDirector.wave();
-    Enemy spawned = spawnDirector.tick(dt, map, players.values(), enemies);
+    // Held during a wipe: a kitten respawning or joining in that pause must not clear the wave that is
+    // about to be rewound.
+    Enemy spawned = wiped ? null : spawnDirector.tick(dt, map, players.values(), enemies);
     if (spawnDirector.wave() > waveBefore) {
       // A checkpoint taken at 5 health would be a trap nobody could fight their way out of.
       players.values().forEach(ServerPlayer::recover);
