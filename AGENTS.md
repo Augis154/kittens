@@ -26,6 +26,8 @@ intent. Two constraints from it shape everything here:
    Responsibility in player damage (`DamageHandler` links, see *Collision*), State in `SettingsMenu`
    (`SettingsState`), Visitor for explosions (`EnemyVisitor`/`AreaVisitor`, `BlastVisitor`),
    Memento in the wave checkpoints (`GameWorld.Memento`, kept by `CheckpointKeeper`, see *Checkpoints*),
+   Composite in the waves (`WavePart`: leaves `Group` and `Pause`, composites `Sequence` and `Parallel`,
+   see *Waves*),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
    touching those classes. Before/after class diagrams for the Chain of Responsibility, State and
@@ -142,7 +144,8 @@ else in `common` is the shared simulation both sides run.
   - `pickup/` — the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and `EnemyDrop`,
     `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`, `DoubleDamageEffect`,
     `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`), and `PickupDirector`.
-  - `wave/` — `SpawnDirector`, `WavePlan` (what each wave is made of).
+  - `wave/` — `SpawnDirector`, `WavePlan` (what each wave is made of, as a tree) and its parts: `WavePart`,
+    `Group`, `Pause`, `Sequence`, `Parallel`, with `Spawner` as their way to ask for an enemy.
 - **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`) and
   `Client` (window, timers, scene assembly; its `main` shows `ArsenalMenu` first and only connects
   once a family is picked — to the host, or offline to a `Server` started in the client's own
@@ -374,8 +377,16 @@ correctly at this map size and is never stale.
 
 ### Waves
 
-`SpawnDirector` runs the wave clock: an intermission, then the groups of the wave's `WavePlan` one after
-another, one enemy at a time, then it waits for every enemy to die before the next intermission.
+`SpawnDirector` runs the wave clock: an intermission, then the wave's `WavePlan`, at most one enemy a
+tick, then it waits for every enemy to die before the next intermission.
+
+A plan is a tree of `WavePart`s (Composite pattern): `Group` spawns enemies, `Pause` waits, `Sequence`
+runs its children one after another and `Parallel` at the same time. The director only ticks the root and
+never looks inside; a new wave shape is a new tree in `WavePlan.forWave`, not a change to the director.
+A group asks for each enemy through `Spawner`, and a refusal (arena full, or another group already spawned
+this tick) means it asks again next tick, so no enemy is lost. **Parts hold their own progress, so a tree
+is good for one run**: `prepareWave` builds a new one every time. Never share or cache one.
+
 `WavePlan.forWave` rotates five themes and depends on the wave number alone, so a rewound wave has the
 same groups. A group names its kind, or leaves it to `EnemyFactory`'s per-wave weighted table; either
 way the factory creates it by cloning registered archetype prototypes
@@ -389,8 +400,8 @@ by it). All three, because scaling the count alone just spreads the same trickle
 - **It is sampled once, when a wave starts**, from `players.size()` — connected, so a downed player
   still counts and the multiplier does not flicker as people go down and respawn. A player who joins
   mid-wave does not resize the wave running; they count from the next. Wave 1 is prepared in the
-  constructor before anyone has joined, which is why group sizes are set as the groups start
-  rather than in `prepareWave`.
+  constructor before anyone has joined, which is why a group scales its size when it
+  starts, through `Spawner.scaled`, rather than when the tree is built.
 - **The clock freezes while every player is downed**, including the intermission countdown.
 - Spawn tiles are chosen at least `MIN_SPAWN_DIST` from every *living* player, so enemies can appear
   near a downed one.

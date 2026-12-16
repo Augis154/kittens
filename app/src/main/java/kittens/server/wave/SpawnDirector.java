@@ -10,15 +10,18 @@ import kittens.common.entity.Enemy;
 import kittens.common.entity.EnemyFactory;
 import kittens.common.map.TileMap;
 import kittens.common.math.Vec2;
+import kittens.common.net.EntityKind;
 import kittens.server.world.ServerPlayer;
 
 /**
- * Wave progression and enemy spawning: runs each {@link WavePlan} group by group and delegates enemy
- * instantiation to {@link EnemyFactory}. A Memento Originator, so a wiped team can retry the wave.
+ * Wave progression and enemy spawning: ticks each {@link WavePlan}'s tree of parts and delegates enemy
+ * instantiation to {@link EnemyFactory}. The Client of the Composite pattern: it runs a wave through
+ * {@link WavePart} without knowing its shape, and serves the tree as its {@link Spawner}. Also a
+ * Memento Originator, so a wiped team can retry the wave.
  * Cadence, caps and spacing are private constants rather than {@code GameConfig} because no client
  * has to agree on them.
  */
-public final class SpawnDirector {
+public final class SpawnDirector implements Spawner {
   /**
    * Spawn points closer than this to any living player are skipped, so a wave never pops into view:
    * the viewport's half-diagonal is ~466 px. Falls back to the farthest point on a smaller map.
@@ -41,11 +44,12 @@ public final class SpawnDirector {
 
   private int wave;
   private WavePlan plan;
-  private int group;
-  private int remainingInGroup;
   /** The player multiplier, fixed when a wave starts so its size cannot drift mid-wave. */
   private double pressure = 1.0;
-  private double spawnCooldown;
+  /** Whether this tick may still spawn an enemy: at most one does, and none while the arena is full. */
+  private boolean roomToSpawn;
+  private boolean spawnRequested;
+  private EntityKind requestedKind;
   private double intermissionTimer;
   private boolean waveInProgress;
   /** The wave being counted down to was started before, so starting it again is not a new checkpoint. */
@@ -118,43 +122,47 @@ public final class SpawnDirector {
         // Sized here rather than in prepareWave: wave 1 is prepared in the constructor, before
         // anyone has joined, and a player arriving during an intermission should count.
         waveInProgress = true;
-        spawnCooldown = 0;
         pressure = pressureFor(players.size());
-        startGroup(0);
         waveStarted = !retry;
       }
       return null;
     }
-    boolean allSpawned = group >= plan.groups().size();
-    if (allSpawned && active.isEmpty()) {
+    if (plan.root().finished() && active.isEmpty()) {
       prepareWave(wave + 1);
       return null;
     }
-    spawnCooldown -= dt;
-    int maxActive = (int) Math.round(MAX_ACTIVE_ENEMIES * pressure);
-    if (allSpawned || active.size() >= maxActive || spawnCooldown > 0) {
+    roomToSpawn = active.size() < (int) Math.round(MAX_ACTIVE_ENEMIES * pressure);
+    spawnRequested = false;
+    plan.root().tick(dt, this);
+    if (!spawnRequested) {
       return null;
     }
-    WavePlan.Group current = plan.groups().get(group);
-    spawnCooldown = Math.max(0.5, 1.2 - wave * 0.05 + random.nextDouble() * 0.3)
-        / (pressure * current.rate());
-    remainingInGroup--;
-    if (remainingInGroup <= 0) {
-      spawnCooldown += current.pause();
-      startGroup(group + 1);
-    }
-
     Vec2 at = selectSpawnPosition(map, players);
-    return current.kind() == null
+    return requestedKind == null
         ? enemyFactory.createForWave(wave, nextEnemyId++, at, random)
-        : enemyFactory.createEnemy(current.kind(), nextEnemyId++, at);
+        : enemyFactory.createEnemy(requestedKind, nextEnemyId++, at);
   }
 
-  private void startGroup(int index) {
-    group = index;
-    if (index < plan.groups().size()) {
-      remainingInGroup = (int) Math.round(plan.groups().get(index).count() * pressure);
+  @Override
+  public int scaled(int count) {
+    return (int) Math.round(count * pressure);
+  }
+
+  /** Only notes the request, which {@link #tick} carries out once the plan has been ticked. */
+  @Override
+  public boolean trySpawn(EntityKind kind) {
+    if (!roomToSpawn) {
+      return false;
     }
+    roomToSpawn = false;
+    spawnRequested = true;
+    requestedKind = kind;
+    return true;
+  }
+
+  @Override
+  public double interval() {
+    return Math.max(0.5, 1.2 - wave * 0.05 + random.nextDouble() * 0.3) / pressure;
   }
 
   /** A random spawn point far from every living player, else the farthest one there is. */
