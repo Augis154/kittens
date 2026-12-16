@@ -1,13 +1,9 @@
 package kittens.server.wave;
 
-import java.util.List;
-
-/** Runs its parts at the same time, until the last one is done: a Composite of {@link WavePart}s. */
-final class Parallel implements WavePart {
-  private final List<WavePart> parts;
-
+/** Runs its parts at the same time, until the last one is done. */
+final class Parallel extends WaveComposite {
   Parallel(WavePart... parts) {
-    this.parts = List.of(parts);
+    super(parts);
   }
 
   @Override
@@ -15,10 +11,5 @@ final class Parallel implements WavePart {
     for (WavePart part : parts) {
       part.tick(dt, spawner);
     }
-  }
-
-  @Override
-  public boolean finished() {
-    return parts.stream().allMatch(WavePart::finished);
   }
 }

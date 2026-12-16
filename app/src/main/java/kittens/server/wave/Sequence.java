@@ -1,30 +1,19 @@
 package kittens.server.wave;
 
-import java.util.List;
-
-/** Runs its parts one after another: a Composite of {@link WavePart}s. */
-final class Sequence implements WavePart {
-  private final List<WavePart> parts;
-  private int current;
-
+/** Runs its parts one after another. */
+final class Sequence extends WaveComposite {
   Sequence(WavePart... parts) {
-    this.parts = List.of(parts);
+    super(parts);
   }
 
+  /** Ticks the first part that still has something to do. */
   @Override
   public void tick(double dt, Spawner spawner) {
-    if (finished()) {
-      return;
+    for (WavePart part : parts) {
+      if (!part.finished()) {
+        part.tick(dt, spawner);
+        return;
+      }
     }
-    WavePart part = parts.get(current);
-    part.tick(dt, spawner);
-    if (part.finished()) {
-      current++;
-    }
-  }
-
-  @Override
-  public boolean finished() {
-    return current == parts.size();
   }
 }

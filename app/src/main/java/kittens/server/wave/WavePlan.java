@@ -1,7 +1,5 @@
 package kittens.server.wave;
 
-import java.util.ArrayList;
-import java.util.List;
 import kittens.common.net.EntityKind;
 
 /**
@@ -47,13 +45,13 @@ record WavePlan(String title, WavePart root) {
 
   /** {@code total} enemies in {@code groups} with pauses between, the earlier taking any remainder. */
   private static WavePart split(EntityKind kind, int total, int groups, double rate, double pause) {
-    List<WavePart> parts = new ArrayList<>();
+    Sequence sequence = new Sequence();
     for (int i = 0; i < groups; i++) {
       if (i > 0) {
-        parts.add(new Pause(pause));
+        sequence.add(new Pause(pause));
       }
-      parts.add(new Group(kind, total / groups + (i < total % groups ? 1 : 0), rate));
+      sequence.add(new Group(kind, total / groups + (i < total % groups ? 1 : 0), rate));
     }
-    return new Sequence(parts.toArray(WavePart[]::new));
+    return sequence;
   }
 }

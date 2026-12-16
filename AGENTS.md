@@ -27,8 +27,8 @@ intent. Two constraints from it shape everything here:
    Responsibility in player damage (`DamageHandler` links, see *Collision*), State in `SettingsMenu`
    (`SettingsState`), Visitor for explosions (`EnemyVisitor`/`AreaVisitor`, `BlastVisitor`),
    Memento in the wave checkpoints (`GameWorld.Memento`, kept by `CheckpointKeeper`, see *Checkpoints*),
-   Composite in the waves (`WavePart`: leaves `Group` and `Pause`, composites `Sequence` and `Parallel`,
-   see *Waves*),
+   Composite in the waves (`WavePart`: leaves `Group` and `Pause`, `WaveComposite`s `Sequence` and
+   `Parallel`, see *Waves*),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
    touching those classes. Before/after class diagrams for the Chain of Responsibility, State and
@@ -147,7 +147,7 @@ else in `common` is the shared simulation both sides run.
     `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`, `DoubleDamageEffect`,
     `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`), and `PickupDirector`.
   - `wave/` — `SpawnDirector`, `WavePlan` (what each wave is made of, as a tree) and its parts: `WavePart`,
-    `Group`, `Pause`, `Sequence`, `Parallel`, with `Spawner` as their way to ask for an enemy.
+    `Group`, `Pause`, `WaveComposite` (`Sequence`, `Parallel`), with `Spawner` as their way to ask for an enemy.
 - **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`) and
   `Client` (window, timers, scene assembly; its `main` shows `ArsenalMenu` first and only connects
   once a family is picked — to the host, or offline to a `Server` started in the client's own
@@ -388,7 +388,8 @@ correctly at this map size and is never stale.
 tick, then it waits for every enemy to die before the next intermission.
 
 A plan is a tree of `WavePart`s (Composite pattern): `Group` spawns enemies, `Pause` waits, `Sequence`
-runs its children one after another and `Parallel` at the same time. The director only ticks the root and
+runs its children one after another and `Parallel` at the same time; both get their children, and
+`add`/`remove`/`getChild`, from `WaveComposite`. The director only ticks the root and
 never looks inside; a new wave shape is a new tree in `WavePlan.forWave`, not a change to the director.
 A group asks for each enemy through `Spawner`, and a refusal (arena full, or another group already spawned
 this tick) means it asks again next tick, so no enemy is lost. **Parts hold their own progress, so a tree
