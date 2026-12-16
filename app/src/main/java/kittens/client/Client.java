@@ -166,7 +166,7 @@ public final class Client extends JPanel {
     int me = client.myPlayerId();
     EntityState mine = f.entity(me);
     predictor.update(dt, f, mine, input.moveX(), input.moveY());
-    view.update(dt, f.entities(), me);
+    view.update(dt, f.entities(), me, f.rewinds());
     cats.update(dt, f.entities(), me, view, predictor.position());
     effects.advance(dt);
     Vec2 target = cameraTarget(f);
@@ -256,7 +256,8 @@ public final class Client extends JPanel {
     return new Hud.View(me, f.players().get(me),
         mine == null ? (float) GameConfig.PLAYER_MAX_HEALTH : mine.hp(),
         input.weapon(), family, input.slot(), f.magazines(), f.reserves(), f.buffs(), f.ammo(),
-        f.reload(), enemies, f.wave(), f.intermission(),
+        f.reload(), enemies, f.wave(), f.intermission(), f.waveTitle(),
+        f.respawnIn(), f.rewindIn(),
         me >= 0, localDead(), input.mouseX(), input.mouseY(), recoilBloom);
   }
 

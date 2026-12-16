@@ -30,4 +30,14 @@ final class Loot extends Pickup {
     return new EntityState(id, effect.kind(), pos.x, pos.y, 0f, (float) Math.max(0.0, life), -1,
         0f, 0);
   }
+
+  @Override
+  protected double remaining() {
+    return life;
+  }
+
+  @Override
+  protected void setRemaining(double remaining) {
+    life = remaining;
+  }
 }

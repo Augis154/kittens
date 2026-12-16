@@ -33,6 +33,7 @@ public final class Server {
   private static final Server INSTANCE = new Server();
 
   private final GameWorld world;
+  private final CheckpointKeeper checkpoints = new CheckpointKeeper();
   /** Built once, so every client sees the same arena; its glyph rows are what goes on the wire. */
   private final TileMap level;
   private final Map<Integer, Transport> clients = new ConcurrentHashMap<>();
@@ -142,6 +143,7 @@ public final class Server {
 
   private void tick(double dt) {
     world.tick(dt);
+    checkpoints.update(world);
     clients.forEach((id, transport) -> transport.send(world.snapshotFor(id)));
   }
 }

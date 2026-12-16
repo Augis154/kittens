@@ -14,7 +14,8 @@ import kittens.common.net.EntityKind;
  * Decides what supplies appear and where: a {@link SupplyCrate} with hidden contents every few
  * seconds, up to a cap, on a random plain floor tile clear of the players and of other pickups; and,
  * now and then, an {@link EnemyDrop} where an enemy died. Contents come from weighted tables — crates
- * favour the rarer power-ups, enemy drops the ammo a fight burns through.
+ * favour the rarer power-ups, enemy drops the ammo a fight burns through. A Memento Originator for its
+ * crate timer.
  */
 final class PickupDirector {
   private static final int MAX_CRATES = 4;
@@ -73,6 +74,14 @@ final class PickupDirector {
         : null;
   }
 
+  Memento createMemento() {
+    return new Memento(this);
+  }
+
+  void restore(Memento memento) {
+    spawnCooldown = memento.spawnCooldown;
+  }
+
   private PickupEffect pick(List<Weighted> table) {
     double total = 0;
     for (Weighted w : table) {
@@ -122,5 +131,14 @@ final class PickupDirector {
       }
     }
     return true;
+  }
+
+  /** The Memento: opaque to everyone but {@link PickupDirector}. */
+  static final class Memento {
+    private final double spawnCooldown;
+
+    private Memento(PickupDirector director) {
+      spawnCooldown = director.spawnCooldown;
+    }
   }
 }

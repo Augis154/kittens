@@ -60,4 +60,14 @@ final class SupplyCrate extends Pickup {
   EntityState toEntityState() {
     return new EntityState(id, EntityKind.CRATE, pos.x, pos.y, 0f, (float) health, -1, 0f, 0);
   }
+
+  @Override
+  protected double remaining() {
+    return health;
+  }
+
+  @Override
+  protected void setRemaining(double remaining) {
+    health = remaining;
+  }
 }
