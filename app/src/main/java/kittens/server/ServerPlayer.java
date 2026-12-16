@@ -268,6 +268,10 @@ final class ServerPlayer extends Actor {
     invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
   }
 
+  void accept(AreaVisitor visitor) {
+    visitor.visit(this);
+  }
+
   EntityState toEntityState() {
     return new EntityState(id, EntityKind.CAT, pos.x, pos.y, (float) facing, (float) health,
         arsenal.wireId(), (float) invulnerableTimer, buffMask());

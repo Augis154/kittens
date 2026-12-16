@@ -24,10 +24,10 @@ intent. Two constraints from it shape everything here:
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
    Responsibility in player damage (`DamageHandler` links, see *Collision*), State in `SettingsMenu`
-   (`SettingsState`),
+   (`SettingsState`), Visitor for explosions (`EnemyVisitor`/`AreaVisitor`, `BlastVisitor`),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
-   touching those classes. Before/after class diagrams for the Chain of Responsibility and State are in `docs/`.
+   touching those classes. Before/after class diagrams for the Chain of Responsibility, State and Visitor are in `docs/`.
 
 ## Keeping this file current
 
@@ -134,7 +134,7 @@ else in `common` is the shared simulation both sides run.
 - **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads),
   `ServerLoop`, `GameWorld`,
   `ServerPlayer` (carries a `common.weapon.Arsenal` and the pickup buffs), `Projectile`, `Explosion`,
-  `SpawnDirector`, `PickupDirector`, the damage chain (`DamageHandler` and its four links), and the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
+  `SpawnDirector`, `PickupDirector`, the damage chain (`DamageHandler` and its four links), `AreaVisitor` with `BlastVisitor`, and the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and
   `EnemyDrop`, and `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`,
   `DoubleDamageEffect`, `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`).
 - **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`),
@@ -422,6 +422,15 @@ Rules worth knowing before touching them:
   respawning (`Arsenal.restock`) refills everything. The client reads every slot's magazine and
   reserve off the snapshot; pulling the trigger on an empty weapon clicks and switches to the
   sidearm, client-side, because the slot is the client's to choose.
+
+### Area effects
+
+What an explosion does to each thing is a **Visitor**: `GameWorld.explode` walks enemies, pickups and
+players and `accept`s one `BlastVisitor`, so the per-kind rules are there and not in `GameWorld`.
+`common` cannot name server classes, hence two interfaces: `EnemyVisitor` (`Rat`, `Mouse`) and the
+server's `AreaVisitor`, which adds the kitten and the three pickup deliveries. A new area effect is a
+new visitor; a new kind of enemy or delivery is a new method that every visitor must implement.
+`Projectile` hits do not go through this.
 
 ### Collision
 

@@ -67,6 +67,9 @@ public abstract class Enemy extends Actor implements Prototype<Enemy> {
   @Override
   public abstract Enemy copy();
 
+  /** Calls the visitor's method for this kind of enemy. */
+  public abstract void accept(EnemyVisitor visitor);
+
   public EntityKind kind() {
     return kind;
   }

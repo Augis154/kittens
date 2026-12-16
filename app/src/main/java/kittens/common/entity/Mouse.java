@@ -35,6 +35,11 @@ public class Mouse extends Enemy {
     return new Mouse(this, id, pos);
   }
 
+  @Override
+  public void accept(EnemyVisitor visitor) {
+    visitor.visit(this);
+  }
+
   /** Returns a new prototype with adjusted max health. */
   public Mouse withMaxHealth(double newMaxHealth) {
     return new Mouse(id, pos, size, newMaxHealth, speed, attackDamage, attackCooldownTime);

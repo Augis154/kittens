@@ -52,4 +52,6 @@ abstract class Pickup extends GameObject {
   }
 
   abstract EntityState toEntityState();
+
+  abstract void accept(AreaVisitor visitor);
 }

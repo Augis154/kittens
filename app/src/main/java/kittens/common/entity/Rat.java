@@ -34,6 +34,11 @@ public class Rat extends Enemy {
     return new Rat(this, id, pos);
   }
 
+  @Override
+  public void accept(EnemyVisitor visitor) {
+    visitor.visit(this);
+  }
+
   /** Returns a new prototype with adjusted max health. */
   public Rat withMaxHealth(double newMaxHealth) {
     return new Rat(id, pos, size, newMaxHealth, speed, attackDamage, attackCooldownTime);

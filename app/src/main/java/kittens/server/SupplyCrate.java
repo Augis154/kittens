@@ -60,4 +60,9 @@ final class SupplyCrate extends Pickup {
   EntityState toEntityState() {
     return new EntityState(id, EntityKind.CRATE, pos.x, pos.y, 0f, (float) health, -1, 0f, 0);
   }
+
+  @Override
+  void accept(AreaVisitor visitor) {
+    visitor.visit(this);
+  }
 }

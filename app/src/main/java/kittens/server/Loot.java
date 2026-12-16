@@ -30,4 +30,9 @@ final class Loot extends Pickup {
     return new EntityState(id, effect.kind(), pos.x, pos.y, 0f, (float) Math.max(0.0, life), -1,
         0f, 0);
   }
+
+  @Override
+  void accept(AreaVisitor visitor) {
+    visitor.visit(this);
+  }
 }

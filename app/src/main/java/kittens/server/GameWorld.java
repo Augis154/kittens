@@ -170,44 +170,20 @@ final class GameWorld {
     return goals;
   }
 
-  /**
-   * Area blast: full damage at the centre easing to a quarter at the rim, plus outward knockback.
-   * Crates in range take it too.
-   */
+  /** An area blast: what it does to each thing in the world is {@link BlastVisitor}'s business. */
   private void explode(Vec2 center, Weapon weapon, double damageScale) {
     float radius = weapon.explosionRadius();
-    float radiusSq = radius * radius;
-    double blast = weapon.explosionDamage() * damageScale;
+    BlastVisitor blast = new BlastVisitor(center, radius, weapon.explosionDamage() * damageScale);
     for (Enemy enemy : enemies) {
-      Vec2 diff = enemy.pos().sub(center);
-      float distSq = diff.lengthSq();
-      if (!enemy.isAlive() || distSq > radiusSq) {
-        continue;
-      }
-      enemy.damage(blast * falloff(distSq, radius));
-      if (distSq > 1e-3f) {
-        enemy.applyKnockback(diff.normalized().scale(GameConfig.PROJECTILE_KNOCKBACK * 1.6f));
-      }
+      enemy.accept(blast);
     }
     for (Pickup pk : pickups) {
-      float distSq = pk.pos().sub(center).lengthSq();
-      if (pk.isAlive() && pk.shootable() && distSq <= radiusSq) {
-        pk.takeHit(blast * falloff(distSq, radius));
-      }
+      pk.accept(blast);
     }
-    if (GameConfig.FRIENDLY_FIRE) {
-      for (ServerPlayer p : players.values()) {
-        float distSq = p.pos().sub(center).lengthSq();
-        if (p.isAlive() && distSq <= radiusSq) {
-          p.damage(blast * falloff(distSq, radius));
-        }
-      }
+    for (ServerPlayer p : players.values()) {
+      p.accept(blast);
     }
     explosions.add(new Explosion(nextExplosionId++, center, radius));
-  }
-
-  private static double falloff(float distSq, float radius) {
-    return Math.max(0.25f, 1f - (float) Math.sqrt(distSq) / radius);
   }
 
   private void fire(ServerPlayer shooter) {
