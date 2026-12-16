@@ -26,9 +26,7 @@ intent. Two constraints from it shape everything here:
    Memento in the wave checkpoints (`GameWorld.Memento`, kept by `CheckpointKeeper`, see *Checkpoints*),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
-   touching those classes. Before/after class diagrams for the Abstract Factory, Observer and Facade
-   additions are in `docs/`, as are the Memento ones (`memento-*.svg`, with every member in
-   `memento-uml.md`).
+   touching those classes.
 
 ## Keeping this file current
 
