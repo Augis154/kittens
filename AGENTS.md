@@ -22,6 +22,7 @@ intent. Two constraints from it shape everything here:
    `AssetManager`, Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
    Abstract Factory in `WeaponFactory`, Builder in `TileMap`, Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
+   Proxy in `QueuedTransport` (stands in for a client's real `Transport` on the server, see *Transports*),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
    Responsibility in player damage (`DamageHandler` links, see *Collision*), State in `SettingsMenu`
    (`SettingsState`), Visitor for explosions (`EnemyVisitor`/`AreaVisitor`, `BlastVisitor`),
@@ -134,7 +135,8 @@ else in `common` is the shared simulation both sides run.
   (`Weapon`, `WeaponFactory`, `Arsenal`; each family in its own subpackage — `standard/`, `scavenger/`),
   `sim/` (`Motion`, `PathField`),
   `net/` (the DTOs, `EntityKind`, `MessageCodec`; `net/transport/` holds `Transport`,
-  `TransportListener`, `TcpTransport`, `TcpListener`, `LoopbackTransport`, `LoopbackListener`),
+  `TransportListener`, `TcpTransport`, `TcpListener`, `LoopbackTransport`, `LoopbackListener`,
+  `QueuedTransport`),
   `GameConfig`.
 - **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads) and
   `ServerLoop`, with the rest grouped by feature:
@@ -287,6 +289,12 @@ still JSON-encoded through `MessageCodec`, each queue is bounded and `send` bloc
 client leave. Queues have no end-of-stream, so blocked loopback reads, writes and accepts wake every
 50 ms to check for a close; messages themselves never wait on that.
 
+The server puts every accepted transport behind a `QueuedTransport` (Proxy pattern): same interface, but
+`send` only leaves the message for the proxy's own `transport-writer` thread and returns. A client that falls
+behind gets the newest `Snapshot` and skips the older ones, which is safe because each is the full state;
+any other message is never skipped, and a client that lets 64 of them pile up is disconnected. So **nothing may go into a `Snapshot` that a client must not miss**;
+carry it as a running value, as `rewinds` does. Clients use the real transport directly.
+
 One `Server` can listen on several transports at once and feeds them all into the one world (the
 loop starts with the first), which is why player ids come from an `AtomicInteger`.
 
@@ -337,10 +345,9 @@ the wire stays consistent automatically.
   `ServerPlayer.info`, a volatile `PlayerInfo` replaced whole by `ProfileUpdate`; enemies, projectiles, explosions and pickups are plain lists touched by the
   loop thread only. Keep it that way — adding a concurrent collection there implies a threading
   rule that does not exist.
-- **Snapshot writes happen on the loop thread** and block when the client's side is full — a
-  blocking `flush()` over TCP, a full bounded queue over the loopback. A merely *slow* client (not
-  disconnected) will stall the whole simulation. A per-connection
-  outbound queue is the fix if this ever bites.
+- **Snapshots are built on the loop thread but encoded and written on `transport-writer`**, one per
+  client, so a slow client cannot stall the simulation. That thread reads the snapshot after the loop has
+  moved on, so everything in it must be immutable; the record copies its lists for that reason.
 - **Client:** the `client-net` reader thread publishes each snapshot as one immutable
   `GameClient.Frame` through a single volatile, so a render frame never sees half a snapshot;
   everything else (input state, prediction, rendering) is Swing EDT only, driven by two `Timer`s.

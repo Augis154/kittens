@@ -33,7 +33,7 @@ public final class TcpTransport implements Transport {
     return new TcpTransport(new Socket(host, port));
   }
 
-  /** Blocks while the peer's receive window is full, which is what stalls the loop on a slow client. */
+  /** Blocks while the peer's receive window is full, which is why the server sends through a proxy. */
   @Override
   public synchronized void send(Message message) {
     if (!open) {
