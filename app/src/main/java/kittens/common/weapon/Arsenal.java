@@ -9,6 +9,9 @@ package kittens.common.weapon;
  *
  * <p>The ammo state is server-authoritative: only {@code ServerPlayer} ticks an arsenal, and the
  * client reads its own ammo and reload off the snapshot instead of simulating them.
+ *
+ * <p>A Memento Originator: {@link #createMemento} and {@link #restore} carry the ammo across a
+ * checkpoint without opening it up to anyone else.
  */
 public final class Arsenal {
   /** Slot order. Shared instances — never mutated. */
@@ -147,6 +150,21 @@ public final class Arsenal {
     refill();
   }
 
+  public Memento createMemento() {
+    return new Memento(this);
+  }
+
+  /**
+   * Back to the saved rounds, ready to fire. The drawn slot is left alone: the client picks it, and
+   * its next input would overwrite whatever was put here.
+   */
+  public void restore(Memento memento) {
+    System.arraycopy(memento.magazine, 0, magazine, 0, magazine.length);
+    System.arraycopy(memento.reserve, 0, reserve, 0, reserve.length);
+    reloadTimer = 0;
+    fireCooldown = 0;
+  }
+
   private void startReload() {
     if (reloadTimer <= 0 && ammo() < weapon().magazineSize() && spare(selected) > 0) {
       reloadTimer = weapon().reloadTime();
@@ -162,6 +180,17 @@ public final class Arsenal {
     for (int i = 0; i < magazine.length; i++) {
       magazine[i] = weapons[i].magazineSize();
       reserve[i] = Math.max(0, weapons[i].reserveCapacity());
+    }
+  }
+
+  /** The Memento: opaque to everyone but {@link Arsenal}. */
+  public static final class Memento {
+    private final int[] magazine;
+    private final int[] reserve;
+
+    private Memento(Arsenal arsenal) {
+      magazine = arsenal.magazine.clone();
+      reserve = arsenal.reserve.clone();
     }
   }
 }

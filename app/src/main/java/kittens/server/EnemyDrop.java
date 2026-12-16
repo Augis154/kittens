@@ -18,16 +18,14 @@ final class EnemyDrop extends Pickup {
   /** Faster than a kitten walks, so backing away while firing still collects it. */
   private static final float MAGNET_SPEED = 240f;
 
-  private double life = GameConfig.ENEMY_DROP_LIFETIME;
-
   EnemyDrop(int id, Vec2 pos, PickupEffect effect) {
-    super(id, pos, SIZE, effect);
+    super(id, pos, SIZE, effect, GameConfig.ENEMY_DROP_LIFETIME);
   }
 
   @Override
   void tick(double dt, TileMap map, Collection<ServerPlayer> players) {
-    life -= dt;
-    if (life <= 0) {
+    remaining -= dt;
+    if (remaining <= 0) {
       kill();
       return;
     }
@@ -52,7 +50,7 @@ final class EnemyDrop extends Pickup {
 
   @Override
   EntityState toEntityState() {
-    return new EntityState(id, effect.kind(), pos.x, pos.y, 0f, (float) Math.max(0.0, life), -1,
+    return new EntityState(id, effect.kind(), pos.x, pos.y, 0f, (float) Math.max(0.0, remaining), -1,
         0f, 0);
   }
 

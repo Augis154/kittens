@@ -33,7 +33,11 @@ public final class GameConfig {
   public static final int PLAYER_SIZE = 24;
   public static final float PLAYER_SPEED = 170f;
   public static final double PLAYER_MAX_HEALTH = 100;
-  public static final double RESPAWN_DELAY = 2.0;
+  /**
+   * How long a downed kitten waits while teammates fight on. Long enough that a whole team can be down
+   * at once, which is what sends the match back to the wave's checkpoint.
+   */
+  public static final double RESPAWN_DELAY = 15.0;
   /** Spawn grace; without it a respawn into a wave dies again on arrival. */
   public static final double RESPAWN_INVULNERABILITY = 2.0;
   /**

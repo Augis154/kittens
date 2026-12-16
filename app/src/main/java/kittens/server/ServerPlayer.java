@@ -19,6 +19,8 @@ import kittens.common.weapon.WeaponFactory;
  * The server's authoritative player. Inputs are queued by the connection's reader thread and
  * drained on the loop thread, each applied through the shared {@link Motion} model with
  * {@link GameConfig#TICK_DT} so the client can replay them identically.
+ *
+ * <p>A Memento Originator: any new field that should survive a rewind belongs in {@link Memento} too.
  */
 final class ServerPlayer extends Actor {
   /** Cap on catch-up so a burst of queued inputs can't teleport a player in one tick. */
@@ -260,12 +262,71 @@ final class ServerPlayer extends Actor {
         (float) shieldTimer, nineLives);
   }
 
+  /** Seconds until a downed kitten respawns; 0 while it stands. */
+  double respawnIn() {
+    return isAlive() ? 0 : Math.max(0, respawnTimer);
+  }
+
+  /** Stands a downed kitten up where it fell, with spawn grace; does nothing to one standing. */
+  void revive(double health) {
+    if (!isAlive()) {
+      standUp(health);
+    }
+  }
+
+  private void standUp(double health) {
+    this.health = health;
+    alive = true;
+    invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
+  }
+
+  /** Up and at full health, for a cleared wave. */
+  void recover() {
+    revive(maxHealth);
+    heal(maxHealth);
+  }
+
+  /** As if it had only just joined, for a rewind to a checkpoint this kitten is not in. */
+  void restartFresh() {
+    clearBuffs();
+    clearIntent();
+    respawn();
+  }
+
+  Memento createMemento() {
+    return new Memento(this);
+  }
+
+  /**
+   * Back to the saved kitten, standing and with spawn grace. {@code lastProcessedSeq} is deliberately
+   * not part of it: the client never reuses a sequence number, so rolling the ack back would make its
+   * prediction replay inputs that were already applied.
+   */
+  void restore(Memento memento) {
+    pos = memento.pos;
+    facing = memento.facing;
+    doubleDamageTimer = memento.doubleDamageTimer;
+    catnipTimer = memento.catnipTimer;
+    shieldPoints = memento.shieldPoints;
+    shieldTimer = memento.shieldTimer;
+    nineLives = memento.nineLives;
+    arsenal.restore(memento.arsenal);
+    standUp(memento.health);
+    clearIntent();
+  }
+
+  /** Drops whatever was still queued or in motion, so it cannot act on the kitten after a rewind. */
+  private void clearIntent() {
+    inbox.clear();
+    firing = false;
+    fireRequested = false;
+    knockback = Vec2.ZERO;
+  }
+
   private void respawn() {
     pos = spawn;
-    health = maxHealth;
-    alive = true;
     arsenal.restock();
-    invulnerableTimer = GameConfig.RESPAWN_INVULNERABILITY;
+    standUp(maxHealth);
   }
 
   void accept(AreaVisitor visitor) {
@@ -275,5 +336,31 @@ final class ServerPlayer extends Actor {
   EntityState toEntityState() {
     return new EntityState(id, EntityKind.CAT, pos.x, pos.y, (float) facing, (float) health,
         arsenal.wireId(), (float) invulnerableTimer, buffMask());
+  }
+
+  /** The Memento: opaque to everyone but {@link ServerPlayer}, which nests its arsenal's inside. */
+  static final class Memento {
+    private final Vec2 pos;
+    private final double facing;
+    private final double health;
+    private final double doubleDamageTimer;
+    private final double catnipTimer;
+    private final double shieldPoints;
+    private final double shieldTimer;
+    private final boolean nineLives;
+    private final Arsenal.Memento arsenal;
+
+    private Memento(ServerPlayer player) {
+      pos = player.pos;
+      facing = player.facing;
+      // A checkpoint never brings a kitten back downed.
+      health = player.isAlive() ? player.health : player.maxHealth;
+      doubleDamageTimer = player.doubleDamageTimer;
+      catnipTimer = player.catnipTimer;
+      shieldPoints = player.shieldPoints;
+      shieldTimer = player.shieldTimer;
+      nineLives = player.nineLives;
+      arsenal = player.arsenal.createMemento();
+    }
   }
 }

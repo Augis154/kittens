@@ -10,16 +10,14 @@ import kittens.common.net.EntityState;
 final class Loot extends Pickup {
   private static final Vec2 SIZE = Vec2.of(GameConfig.PICKUP_SIZE, GameConfig.PICKUP_SIZE);
 
-  private double life = GameConfig.LOOT_LIFETIME;
-
   Loot(int id, Vec2 pos, PickupEffect effect) {
-    super(id, pos, SIZE, effect);
+    super(id, pos, SIZE, effect, GameConfig.LOOT_LIFETIME);
   }
 
   @Override
   void tick(double dt, TileMap map, Collection<ServerPlayer> players) {
-    life -= dt;
-    if (life <= 0) {
+    remaining -= dt;
+    if (remaining <= 0) {
       kill();
     }
   }
@@ -27,7 +25,7 @@ final class Loot extends Pickup {
   /** {@code hp} carries the seconds of life left, so the client can blink it before it goes. */
   @Override
   EntityState toEntityState() {
-    return new EntityState(id, effect.kind(), pos.x, pos.y, 0f, (float) Math.max(0.0, life), -1,
+    return new EntityState(id, effect.kind(), pos.x, pos.y, 0f, (float) Math.max(0.0, remaining), -1,
         0f, 0);
   }
 
