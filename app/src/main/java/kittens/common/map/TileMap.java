@@ -8,6 +8,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.function.Predicate;
+import kittens.common.map.script.MapScriptContext;
+import kittens.common.map.script.MapScriptParser;
 import kittens.common.math.Aabb;
 import kittens.common.math.Vec2;
 
@@ -16,13 +19,18 @@ import kittens.common.math.Vec2;
  * world (0, 0). Immutable once built.
  *
  * <p>Every map comes from a {@link Builder} (Builder pattern): {@link #fromText} and
- * {@link #fromResource} are the text path and {@link LevelGenerator} the procedural one, and both
- * route through the same builder. {@link Builder#build()} is the only place a level is validated
- * and the only place {@link #spawnPoints()} and {@link #floorPoints()} can be derived — a level
- * assembled cell by cell has no parse loop to derive them in, and {@code floorPoints} is the pool
+ * {@link #fromResource} are the text path, {@link #fromScript} and {@link #fromScriptResource}
+ * are the Interpreter DSL path, and {@link LevelGenerator} is the procedural one — all route
+ * through the same builder. {@link Builder#build()} is the only place a level is validated and the
+ * only place {@link #spawnPoints()} and {@link #floorPoints()} can be derived — a level assembled
+ * cell by cell has no parse loop to derive them in, and {@code floorPoints} is the pool
  * {@code PickupDirector} samples, so a built level cannot feed the simulation without it.
+ *
+ * <p>Also the Aggregate of the Iterator pattern: implements {@link Iterable}{@code <TileCell>} and
+ * exposes {@link #tileIterator()}, {@link #regionIterator(int, int, int, int)}, and filtered
+ * variants so callers traverse cells without indexing the 2D array directly.
  */
-public final class TileMap {
+public final class TileMap implements Iterable<TileCell> {
   private final int width;
   private final int height;
   private final float tileSize;
@@ -47,12 +55,28 @@ public final class TileMap {
 
   /** Loads a map bundled on the classpath, e.g. {@code "maps/sewers.txt"}. */
   public static TileMap fromResource(String resourceName, float tileSize) {
+    return fromText(readResource(resourceName), tileSize);
+  }
+
+  /** Interprets a declarative map layout script (Interpreter pattern) into a validated {@link TileMap}. */
+  public static TileMap fromScript(String script, float tileSize) {
+    Builder builder = builder(tileSize);
+    MapScriptParser.parse(script).interpret(new MapScriptContext(builder));
+    return builder.build();
+  }
+
+  /** Loads and interprets a map script bundled on the classpath, e.g. {@code "maps/courtyard.map"}. */
+  public static TileMap fromScriptResource(String resourceName, float tileSize) {
+    return fromScript(readResource(resourceName), tileSize);
+  }
+
+  private static String readResource(String resourceName) {
     ClassLoader cl = Thread.currentThread().getContextClassLoader();
     try (InputStream in = cl.getResourceAsStream(resourceName)) {
       if (in == null) {
         throw new IllegalArgumentException("map resource not found on classpath: " + resourceName);
       }
-      return fromText(new String(in.readAllBytes(), StandardCharsets.UTF_8), tileSize);
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     } catch (IOException e) {
       throw new UncheckedIOException("could not read map resource: " + resourceName, e);
     }
@@ -131,16 +155,50 @@ public final class TileMap {
 
   /** Whether a world-space box overlaps any blocking tile. */
   public boolean overlapsWall(Aabb box) {
+    int minCol = colAt(box.minX);
+    int minRow = rowAt(box.minY);
     int maxCol = colAt(box.maxX - 1e-4f);
     int maxRow = rowAt(box.maxY - 1e-4f);
-    for (int row = rowAt(box.minY); row <= maxRow; row++) {
-      for (int col = colAt(box.minX); col <= maxCol; col++) {
-        if (isWall(col, row)) {
-          return true;
-        }
+    if (minCol > maxCol || minRow > maxRow) {
+      return false;
+    }
+    if (minCol < 0 || minRow < 0 || maxCol >= width || maxRow >= height) {
+      return true;
+    }
+    TileIterator it = regionIterator(minCol, minRow, maxCol, maxRow);
+    while (it.hasNext()) {
+      if (it.next().tile().blocksMovement()) {
+        return true;
       }
     }
     return false;
+  }
+
+  /** Row-major iterator over every cell in this map. */
+  @Override
+  public TileIterator iterator() {
+    return tileIterator();
+  }
+
+  /** Row-major iterator over every cell in this map. */
+  public TileIterator tileIterator() {
+    return new GridTileIterator(this, 0, 0, width - 1, height - 1);
+  }
+
+  /** Row-major iterator over the inclusive rectangle clamped to map bounds. */
+  public TileIterator regionIterator(int minCol, int minRow, int maxCol, int maxRow) {
+    return new GridTileIterator(this, minCol, minRow, maxCol, maxRow);
+  }
+
+  /** Filtered row-major iterator over the clamped rectangle yielding only {@code kind} cells. */
+  public TileIterator regionIterator(int minCol, int minRow, int maxCol, int maxRow, Tile kind) {
+    return new FilteredTileIterator(
+        regionIterator(minCol, minRow, maxCol, maxRow), cell -> cell.tile() == kind);
+  }
+
+  /** Filtered row-major iterator over the full map yielding cells matching {@code filter}. */
+  public TileIterator filteredIterator(Predicate<TileCell> filter) {
+    return new FilteredTileIterator(tileIterator(), filter);
   }
 
   /** Centres of every {@link Tile#SPAWN} cell, row-major. */

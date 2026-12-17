@@ -1,0 +1,33 @@
+# Courtyard: a 60x36 arena defined in the map script DSL (Interpreter pattern).
+size 60 36
+fill wall
+
+let hubX = 24
+let hubY = 13
+
+# Central courtyard
+room hubX hubY 12 10
+
+# Four corner chambers carved with a repeat loop
+repeat i 2 {
+  repeat j 2 {
+    let rx = 4 + i * 40
+    let ry = 4 + j * 20
+    room rx ry 12 8
+    corridor (rx + 6) (ry + 4) (hubX + 6) (hubY + 5)
+  }
+}
+
+# Outer ring corridors linking the chambers
+corridor 10 8 50 8
+corridor 50 8 50 28
+corridor 50 28 10 28
+corridor 10 28 10 8
+
+# Spawns placed after corridors so floor carving does not overwrite them
+repeat i 2 {
+  repeat j 2 {
+    spawn (10 + i * 40) (8 + j * 20)
+  }
+}
+spawn 30 18

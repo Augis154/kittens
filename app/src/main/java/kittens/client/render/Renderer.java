@@ -16,6 +16,8 @@ import kittens.client.render.cat.CatAppearance;
 import kittens.client.render.cat.CatRenderer;
 import kittens.common.GameConfig;
 import kittens.common.map.Tile;
+import kittens.common.map.TileCell;
+import kittens.common.map.TileIterator;
 import kittens.common.map.TileMap;
 import kittens.common.math.Vec2;
 import kittens.common.net.Buff;
@@ -53,6 +55,7 @@ public final class Renderer {
 
   private final TileMap map;
   private final AssetManager assets;
+  private final TileFlyweightFactory tileFlyweights = new TileFlyweightFactory();
 
   public Renderer(TileMap map, AssetManager assets) {
     this.map = map;
@@ -70,61 +73,37 @@ public final class Renderer {
 
   private void drawMap(Graphics2D g, Tiles tiles) {
     int t = GameConfig.TILE;
-    for (int row = tiles.minRow(); row <= tiles.maxRow(); row++) {
-      for (int col = tiles.minCol(); col <= tiles.maxCol(); col++) {
-        int px = col * t;
-        int py = row * t;
-        switch (map.tileAt(col, row)) {
-          case WALL -> {}
-          case SPAWN -> {
-            g.setColor(Theme.SPAWN_TILE);
-            g.fillRect(px, py, t, t);
-            g.setColor(Theme.SPAWN_MARK);
-            g.drawRect(px + 4, py + 4, t - 9, t - 9);
-          }
-          case FLOOR -> {
-            g.setColor((col + row) % 2 == 0 ? Theme.FLOOR : Theme.FLOOR_ALT); // checkerboard
-            g.fillRect(px, py, t, t);
-          }
-        }
+    TileIterator floorPass = map.regionIterator(
+        tiles.minCol(), tiles.minRow(), tiles.maxCol(), tiles.maxRow());
+    while (floorPass.hasNext()) {
+      TileCell cell = floorPass.next();
+      if (cell.tile() != Tile.WALL) {
+        tileFlyweights.get(cell.tile()).draw(g, cell.col(), cell.row(), t, 0);
       }
     }
 
     // Walls second, so their cast shadow lands on finished floor.
-    for (int row = tiles.minRow(); row <= tiles.maxRow(); row++) {
-      for (int col = tiles.minCol(); col <= tiles.maxCol(); col++) {
-        if (map.tileAt(col, row) != Tile.WALL) {
-          continue;
-        }
-        int px = col * t;
-        int py = row * t;
-        boolean openBelow = !wallAt(col, row + 1);
-        boolean openAbove = !wallAt(col, row - 1);
-        boolean openLeft = !wallAt(col - 1, row);
-        boolean openRight = !wallAt(col + 1, row);
-
-        if (openBelow) {
-          g.setColor(Theme.WALL_SHADOW);
-          g.fillRect(px, py + t, t, 5);
-        }
-        g.setColor(Theme.WALL);
-        g.fillRect(px, py, t, t);
-        // Only exposed edges are shaded, so a block of wall reads as one mass.
-        if (openAbove) {
-          g.setColor(Theme.WALL_TOP);
-          g.fillRect(px, py, t, 5);
-        }
-        g.setColor(Theme.WALL_EDGE);
-        if (openBelow) {
-          g.fillRect(px, py + t - 3, t, 3);
-        }
-        if (openLeft) {
-          g.fillRect(px, py, 2, t);
-        }
-        if (openRight) {
-          g.fillRect(px + t - 2, py, 2, t);
-        }
+    TileFlyweight wall = tileFlyweights.get(Tile.WALL);
+    TileIterator wallPass = map.regionIterator(
+        tiles.minCol(), tiles.minRow(), tiles.maxCol(), tiles.maxRow(), Tile.WALL);
+    while (wallPass.hasNext()) {
+      TileCell cell = wallPass.next();
+      int col = cell.col();
+      int row = cell.row();
+      int openEdges = 0;
+      if (!wallAt(col, row - 1)) {
+        openEdges |= TileFlyweight.OPEN_ABOVE;
       }
+      if (!wallAt(col, row + 1)) {
+        openEdges |= TileFlyweight.OPEN_BELOW;
+      }
+      if (!wallAt(col - 1, row)) {
+        openEdges |= TileFlyweight.OPEN_LEFT;
+      }
+      if (!wallAt(col + 1, row)) {
+        openEdges |= TileFlyweight.OPEN_RIGHT;
+      }
+      wall.draw(g, col, row, t, openEdges);
     }
   }
 

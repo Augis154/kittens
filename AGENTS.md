@@ -18,9 +18,11 @@ intent. Two constraints from it shape everything here:
    rendering and socket code so later patterns have clean seams. Strategy now selects enemy movement
    in `Enemy`; other patterns already present include Singleton weapons shared by every `Arsenal`,
    Singleton `Server`, `SoundSystem` and `Settings`, Command in `InputCommand`, Facade in `GameWorld`
-   and `AudioControls`, Observer in `GameEvents`, Game Loop in `ServerLoop`, Flyweight cache in
-   `AssetManager`, Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
-   Abstract Factory in `WeaponFactory`, Builder in `TileMap`, Adapter in the `common/net`
+   and `AudioControls`, Observer in `GameEvents`, Game Loop in `ServerLoop`, Flyweight in
+   `TileFlyweight`/`TileFlyweightFactory` (and Flyweight cache in `AssetManager`), Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
+   Abstract Factory in `WeaponFactory`, Builder and Iterator (`TileIterator`/`TileCell`) in `TileMap`,
+   Interpreter in `common/map/script/` (`MapExpression`, `MapScriptParser`, `MapScriptContext`),
+   Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
    Proxy in `TcpTransportProxy` (stands in for a client's `TcpTransport` on the server, see *Transports*),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
@@ -130,7 +132,9 @@ TCP adapters behind `Transport`/`TransportListener` (see *Transports*), used by 
 else in `common` is the shared simulation both sides run.
 
 - **`common/`** — `math/` (`Vec2`, `Aabb`), `map/` (`TileMap` and its `Builder`, `Tile`,
-  `LevelGenerator`), `entity/`
+  `TileCell`, `TileIterator`, `GridTileIterator`, `FilteredTileIterator`, `LevelGenerator`;
+  `map/script/` holds the map DSL Interpreter: `MapExpression`, `IntExpression`, `MapExpressions`,
+  `MapScriptContext`, `MapScriptParser`), `entity/`
   (`GameObject` → `Actor` → `Enemy` → `Rat`/`Mouse`, `Prototype`, `EnemyFactory`, `MovementStrategy`), `weapon/`
   (`Weapon`, `WeaponFactory`, `Arsenal`; each family in its own subpackage — `standard/`, `scavenger/`),
   `sim/` (`Motion`, `PathField`),
@@ -154,7 +158,8 @@ else in `common` is the shared simulation both sides run.
   process), with the rest grouped by feature:
   - `game/` — `InputHandler` (keys, mouse, cursor), `Predictor` (local-player prediction and
     reconciliation), `WorldView` (between-snapshot smoothing, and diffing snapshots into game events).
-  - `render/` — `Renderer` (arena drawing), `Hud` (screen-space overlay), `Camera` (viewport, follow,
+  - `render/` — `Renderer` (arena drawing), `TileFlyweight`/`TileFlyweightFactory` (shared tile
+    flyweights: `FloorTileFlyweight`, `SpawnTileFlyweight`, `WallTileFlyweight`), `Hud` (screen-space overlay), `Camera` (viewport, follow,
     world/screen conversion), `Theme` (palette, fonts, panel/text primitives), `AssetManager`,
     `Effects` (the observer that turns events into visuals).
   - `render/cat/` — `CatAppearance` (per-player Decorator chains selected from authoritative HP and
@@ -175,8 +180,12 @@ else in `common` is the shared simulation both sides run.
 ### Levels
 
 A level is only ever made by `TileMap.Builder` (Builder pattern): `fromText`/`fromResource` are the
-text path and `LevelGenerator` the procedural one, and both route through the same builder. The
-builder is the mutable phase and `TileMap` stays immutable after `build()`, which is the only place a
+text path, `fromScript`/`fromScriptResource` are the map-script DSL path (Interpreter pattern in
+`common/map/script/`, e.g. `maps/courtyard.map`), and `LevelGenerator` is the procedural one — all
+route through the same builder. `TileMap` is also the Aggregate of the Iterator pattern
+(`Iterable<TileCell>`, `tileIterator()`, `regionIterator(...)`, `filteredIterator(...)`), which
+`TileMap.overlapsWall` and `Renderer.drawMap` use to walk grid regions without indexing the 2D array
+directly. The builder is the mutable phase and `TileMap` stays immutable after `build()`, which is the only place a
 level is validated and the only place `spawnPoints()` and `floorPoints()` can be derived — a grid
 assembled cell by cell has no parse loop to derive them in, and `floorPoints` is the pool
 `PickupDirector` samples. Nothing outside `build()` may compute those lists.
