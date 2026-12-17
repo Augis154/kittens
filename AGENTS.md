@@ -22,7 +22,7 @@ intent. Two constraints from it shape everything here:
    `AssetManager`, Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
    Abstract Factory in `WeaponFactory`, Builder in `TileMap`, Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
-   Proxy in `QueuedTransport` (stands in for a client's real `Transport` on the server, see *Transports*),
+   Proxy in `TcpTransportProxy` (stands in for a client's `TcpTransport` on the server, see *Transports*),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
    Responsibility in player damage (`DamageHandler` links, see *Collision*), State in `SettingsMenu`
    (`SettingsState`), Visitor for explosions (`EnemyVisitor`/`AreaVisitor`, `BlastVisitor`),
@@ -136,7 +136,7 @@ else in `common` is the shared simulation both sides run.
   `sim/` (`Motion`, `PathField`),
   `net/` (the DTOs, `EntityKind`, `MessageCodec`; `net/transport/` holds `Transport`,
   `TransportListener`, `TcpTransport`, `TcpListener`, `LoopbackTransport`, `LoopbackListener`,
-  `QueuedTransport`),
+  `TcpTransportProxy`),
   `GameConfig`.
 - **`server/`** — `Server` (accept loop over any `TransportListener` + per-client reader threads) and
   `ServerLoop`, with the rest grouped by feature:
@@ -289,11 +289,14 @@ still JSON-encoded through `MessageCodec`, each queue is bounded and `send` bloc
 client leave. Queues have no end-of-stream, so blocked loopback reads, writes and accepts wake every
 50 ms to check for a close; messages themselves never wait on that.
 
-The server puts every accepted transport behind a `QueuedTransport` (Proxy pattern): same interface, but
-`send` only leaves the message for the proxy's own `transport-writer` thread and returns. A client that falls
-behind gets the newest `Snapshot` and skips the older ones, which is safe because each is the full state;
-any other message is never skipped, and a client that lets 64 of them pile up is disconnected. So **nothing may go into a `Snapshot` that a client must not miss**;
-carry it as a running value, as `rewinds` does. Clients use the real transport directly.
+`TcpListener.accept` hands the server a `TcpTransportProxy` (Proxy pattern: Subject `Transport`, Real
+Subject `TcpTransport`, Client `Server`). The proxy creates and holds its `TcpTransport`; its `send`
+forwards to the real one on the proxy's own `transport-writer` thread and returns at once. While one
+`Snapshot` waits to be written, later ones are skipped, which is safe because each is the full state
+and the next tick brings another; any other message is never skipped, and a client that lets 64 of them pile up is disconnected. So **nothing may go into a `Snapshot` that a client must not miss**;
+carry it as a running value, as `rewinds` does. Clients use the real transport
+directly, and so does the server over loopback: there a full queue blocks the loop thread, which only an
+offline client that stops reading for about two seconds can cause.
 
 One `Server` can listen on several transports at once and feeds them all into the one world (the
 loop starts with the first), which is why player ids come from an `AtomicInteger`.
@@ -345,8 +348,8 @@ the wire stays consistent automatically.
   `ServerPlayer.info`, a volatile `PlayerInfo` replaced whole by `ProfileUpdate`; enemies, projectiles, explosions and pickups are plain lists touched by the
   loop thread only. Keep it that way — adding a concurrent collection there implies a threading
   rule that does not exist.
-- **Snapshots are built on the loop thread but encoded and written on `transport-writer`**, one per
-  client, so a slow client cannot stall the simulation. That thread reads the snapshot after the loop has
+- **Snapshots are built on the loop thread but, over TCP, encoded and written on `transport-writer`**,
+  one per client (loopback does both on the loop thread), so a slow client cannot stall the simulation. That thread reads the snapshot after the loop has
   moved on, so everything in it must be immutable; the record copies its lists for that reason.
 - **Client:** the `client-net` reader thread publishes each snapshot as one immutable
   `GameClient.Frame` through a single volatile, so a render frame never sees half a snapshot;
@@ -388,8 +391,9 @@ correctly at this map size and is never stale.
 tick, then it waits for every enemy to die before the next intermission.
 
 A plan is a tree of `WavePart`s (Composite pattern): `Group` spawns enemies, `Pause` waits, `Sequence`
-runs its children one after another and `Parallel` at the same time; both get their children, and
-`add`/`remove`/`getChild`, from `WaveComposite`. The director only ticks the root and
+runs its children one after another and `Parallel` at the same time; both get their children from
+`WaveComposite`. `add`/`remove`/`getChild` are declared on `WavePart` itself, where they throw; only
+`WaveComposite` overrides them, so a leaf refuses children. The director only ticks the root and
 never looks inside; a new wave shape is a new tree in `WavePlan.forWave`, not a change to the director.
 A group asks for each enemy through `Spawner`, and a refusal (arena full, or another group already spawned
 this tick) means it asks again next tick, so no enemy is lost. **Parts hold their own progress, so a tree
@@ -422,12 +426,14 @@ cannot show it.
 When every connected kitten is down the match goes back to the start of the wave (Memento pattern). In
 solo play that is every death; with teammates a downed kitten gets up after `GameConfig.RESPAWN_DELAY`.
 
-- **Roles:** `GameWorld` is the Originator (`createMemento`/`restore`) and `CheckpointKeeper` the
-  Caretaker. `ServerPlayer`, `Arsenal`, `SpawnDirector`, `PickupDirector` and `Pickup` are originators of
-  their own part, nested inside `GameWorld.Memento`. Every memento has only private members, so nobody
-  but its originator can read it; do not add getters.
-- **New state that should survive a rewind has to be added to its class's `Memento`.** Nothing warns you
-  when one is forgotten.
+- **Roles:** `GameWorld` is the Originator (`createMemento`/`setMemento`) and `CheckpointKeeper` the
+  Caretaker, which keeps one memento per wave started in `mementoList` and rewinds to the newest.
+  `ServerPlayer`, `Arsenal`, `SpawnDirector`, `PickupDirector` and `Pickup` are originators of their own
+  part, nested inside `GameWorld.Memento`. Its `getState`/`setState` trade in `WorldState`, which is
+  private to `GameWorld`, and the parts' mementos have only private members, so nobody but its
+  originator can read one; keep `WorldState` private and add no other getters.
+- **New state that should survive a rewind has to be added to its class's `Memento`** (for `GameWorld`,
+  to `WorldState`). Nothing warns you when one is forgotten.
 - **Saved as a wave starts**, when no enemy exists, which is why enemies are not in it. Starting a rewound
   wave does not save again, so repeated wipes return to the same point.
 - **Never rolled back:** the tick, every id counter, and `lastProcessedSeq`. Clients assume all three only

@@ -79,7 +79,7 @@ public final class PickupDirector {
     return new Memento(this);
   }
 
-  public void restore(Memento memento) {
+  public void setMemento(Memento memento) {
     spawnCooldown = memento.spawnCooldown;
   }
 

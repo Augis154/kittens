@@ -15,7 +15,6 @@ import kittens.common.net.Message;
 import kittens.common.net.PlayerInfo;
 import kittens.common.net.ProfileUpdate;
 import kittens.common.net.transport.LoopbackListener;
-import kittens.common.net.transport.QueuedTransport;
 import kittens.common.net.transport.TcpListener;
 import kittens.common.net.transport.Transport;
 import kittens.common.net.transport.TransportListener;
@@ -107,8 +106,7 @@ public final class Server {
           + level.width() + "x" + level.height() + ", " + level.spawnPoints().size() + " entrances) @ "
           + GameConfig.TICK_HZ + " Hz");
       while (true) {
-        // Behind a proxy, so a client that reads slowly cannot hold up the simulation loop.
-        Transport transport = new QueuedTransport(listener.accept());
+        Transport transport = listener.accept();
         int id = nextPlayerId.getAndIncrement();
         clients.put(id, transport);
         Thread reader = new Thread(() -> serve(id, transport), "client-" + id);

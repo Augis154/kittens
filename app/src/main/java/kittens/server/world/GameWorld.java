@@ -33,7 +33,7 @@ import kittens.server.wave.SpawnDirector;
  * arrive from reader threads — hence only {@code players} is a concurrent collection.
  *
  * <p>Also the Originator of the Memento pattern: {@link #createMemento} gathers a {@link Memento} from
- * every part with state worth keeping, and {@link #restore} hands each back to its owner.
+ * every part with state worth keeping, and {@link #setMemento} hands each back to its owner.
  */
 public final class GameWorld {
   /** How long a wiped team sees what happened before the wave is rewound. */
@@ -211,8 +211,15 @@ public final class GameWorld {
     return rewinds;
   }
 
+  /** No enemies, bullets or blasts: a wave starts with none worth keeping. */
   Memento createMemento() {
-    return new Memento(this);
+    Map<Integer, ServerPlayer.Memento> savedPlayers = new HashMap<>();
+    players.forEach((id, p) -> savedPlayers.put(id, p.createMemento()));
+    Map<Pickup, Pickup.Memento> savedPickups = new LinkedHashMap<>();
+    pickups.forEach(pk -> savedPickups.put(pk, pk.createMemento()));
+    WorldState state = new WorldState(savedPlayers, savedPickups, spawnDirector.createMemento(),
+        pickupDirector.createMemento());
+    return new Memento(state);
   }
 
   /**
@@ -220,25 +227,26 @@ public final class GameWorld {
    * older tick, or an id it knows on a different thing. Kittens who joined since start over, and
    * those who left are skipped.
    */
-  void restore(Memento memento) {
+  void setMemento(Memento previousState) {
+    WorldState state = previousState.getState();
     enemies.clear();
     projectiles.clear();
     explosions.clear();
     pickups.clear();
-    memento.pickups.forEach((pickup, saved) -> {
-      pickup.restore(saved);
+    state.pickups().forEach((pickup, saved) -> {
+      pickup.setMemento(saved);
       pickups.add(pickup);
     });
     for (ServerPlayer p : players.values()) {
-      ServerPlayer.Memento saved = memento.players.get(p.id());
+      ServerPlayer.Memento saved = state.players().get(p.id());
       if (saved != null) {
-        p.restore(saved);
+        p.setMemento(saved);
       } else {
         p.restartFresh();
       }
     }
-    spawnDirector.restore(memento.spawnDirector);
-    pickupDirector.restore(memento.pickupDirector);
+    spawnDirector.setMemento(state.spawnDirector());
+    pickupDirector.setMemento(state.pickupDirector());
     wiped = false;
     rewindTimer = 0;
     rewinds++;
@@ -334,23 +342,32 @@ public final class GameWorld {
         (float) rewindIn(), rewinds, roster, magazines, reserves, viewer.buffState());
   }
 
+  /** What a checkpoint saves of the match: each part's own memento. */
+  private record WorldState(
+      Map<Integer, ServerPlayer.Memento> players,
+      /** Keyed by the pickup itself, so one that was taken or broken since can be put back. */
+      Map<Pickup, Pickup.Memento> pickups,
+      SpawnDirector.Memento spawnDirector,
+      PickupDirector.Memento pickupDirector) {}
+
   /**
-   * The Memento: the match as a wave began, made of its parts' own mementos. Opaque to everyone but
-   * {@link GameWorld}, and the nested ones are opaque even to it. No enemies, bullets or blasts: a
-   * wave starts with none worth keeping.
+   * The Memento: the match as a wave began. {@link WorldState} is private to {@link GameWorld}, so a
+   * caretaker can hold a memento but not look inside, and the parts' mementos are opaque even to
+   * {@link GameWorld}.
    */
   static final class Memento {
-    private final Map<Integer, ServerPlayer.Memento> players = new HashMap<>();
-    /** Keyed by the pickup itself, so one that was taken or broken since can be put back. */
-    private final Map<Pickup, Pickup.Memento> pickups = new LinkedHashMap<>();
-    private final SpawnDirector.Memento spawnDirector;
-    private final PickupDirector.Memento pickupDirector;
+    private WorldState state;
 
-    private Memento(GameWorld world) {
-      world.players.forEach((id, p) -> players.put(id, p.createMemento()));
-      world.pickups.forEach(pk -> pickups.put(pk, pk.createMemento()));
-      spawnDirector = world.spawnDirector.createMemento();
-      pickupDirector = world.pickupDirector.createMemento();
+    private Memento(WorldState state) {
+      setState(state);
+    }
+
+    public WorldState getState() {
+      return state;
+    }
+
+    public void setState(WorldState state) {
+      this.state = state;
     }
   }
 }

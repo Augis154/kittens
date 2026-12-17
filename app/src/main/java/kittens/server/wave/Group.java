@@ -3,7 +3,7 @@ package kittens.server.wave;
 import kittens.common.net.EntityKind;
 
 /** Enemies arriving one at a time: a Leaf of the {@link WavePart} Composite. */
-final class Group implements WavePart {
+final class Group extends WavePart {
   private final EntityKind kind;
   private final int count;
   private final double rate;

@@ -1,7 +1,7 @@
 package kittens.server.wave;
 
 /** Quiet time: a Leaf of the {@link WavePart} Composite that spawns nothing. */
-final class Pause implements WavePart {
+final class Pause extends WavePart {
   private double remaining;
 
   Pause(double seconds) {

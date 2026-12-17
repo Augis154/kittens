@@ -10,7 +10,7 @@ package kittens.common.weapon;
  * <p>The ammo state is server-authoritative: only {@code ServerPlayer} ticks an arsenal, and the
  * client reads its own ammo and reload off the snapshot instead of simulating them.
  *
- * <p>A Memento Originator: {@link #createMemento} and {@link #restore} carry the ammo across a
+ * <p>A Memento Originator: {@link #createMemento} and {@link #setMemento} carry the ammo across a
  * checkpoint without opening it up to anyone else.
  */
 public final class Arsenal {
@@ -158,7 +158,7 @@ public final class Arsenal {
    * Back to the saved rounds, ready to fire. The drawn slot is left alone: the client picks it, and
    * its next input would overwrite whatever was put here.
    */
-  public void restore(Memento memento) {
+  public void setMemento(Memento memento) {
     System.arraycopy(memento.magazine, 0, magazine, 0, magazine.length);
     System.arraycopy(memento.reserve, 0, reserve, 0, reserve.length);
     reloadTimer = 0;

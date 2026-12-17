@@ -44,6 +44,8 @@ public final class SpawnDirector implements Spawner {
 
   private int wave;
   private WavePlan plan;
+  /** The plan's tree: all this class knows of a wave's shape. */
+  private WavePart root;
   /** The player multiplier, fixed when a wave starts so its size cannot drift mid-wave. */
   private double pressure = 1.0;
   /** Whether this tick may still spawn an enemy: at most one does, and none while the arena is full. */
@@ -68,6 +70,7 @@ public final class SpawnDirector implements Spawner {
   private void prepareWave(int number) {
     wave = number;
     plan = WavePlan.forWave(number);
+    root = plan.root();
     retry = false;
     intermissionTimer = number == 1 ? 2.0 : 3.5;
     waveInProgress = false;
@@ -100,7 +103,7 @@ public final class SpawnDirector implements Spawner {
   }
 
   /** Back to a short countdown before the saved wave; its size is worked out again when it starts. */
-  public void restore(Memento memento) {
+  public void setMemento(Memento memento) {
     prepareWave(memento.wave);
     intermissionTimer = RETRY_INTERMISSION;
     retry = true;
@@ -127,13 +130,13 @@ public final class SpawnDirector implements Spawner {
       }
       return null;
     }
-    if (plan.root().finished() && active.isEmpty()) {
+    if (root.finished() && active.isEmpty()) {
       prepareWave(wave + 1);
       return null;
     }
     roomToSpawn = active.size() < (int) Math.round(MAX_ACTIVE_ENEMIES * pressure);
     spawnRequested = false;
-    plan.root().tick(dt, this);
+    root.tick(dt, this);
     if (!spawnRequested) {
       return null;
     }

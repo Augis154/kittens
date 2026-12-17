@@ -307,7 +307,7 @@ public final class ServerPlayer extends Actor {
    * not part of it: the client never reuses a sequence number, so rolling the ack back would make its
    * prediction replay inputs that were already applied.
    */
-  void restore(Memento memento) {
+  void setMemento(Memento memento) {
     pos = memento.pos;
     facing = memento.facing;
     doubleDamageTimer = memento.doubleDamageTimer;
@@ -315,7 +315,7 @@ public final class ServerPlayer extends Actor {
     shieldPoints = memento.shieldPoints;
     shieldTimer = memento.shieldTimer;
     nineLives = memento.nineLives;
-    arsenal.restore(memento.arsenal);
+    arsenal.setMemento(memento.arsenal);
     standUp(memento.health);
     clearIntent();
   }

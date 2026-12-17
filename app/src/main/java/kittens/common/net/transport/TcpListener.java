@@ -12,9 +12,10 @@ public final class TcpListener implements TransportListener {
     socket = new ServerSocket(port);
   }
 
+  /** Hands out a proxy, so a client that reads slowly cannot hold up the simulation loop. */
   @Override
   public Transport accept() throws IOException {
-    return new TcpTransport(socket.accept());
+    return new TcpTransportProxy(socket.accept());
   }
 
   @Override

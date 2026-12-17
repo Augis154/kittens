@@ -67,7 +67,7 @@ public abstract class Pickup extends GameObject {
     return new Memento(this);
   }
 
-  public void restore(Memento memento) {
+  public void setMemento(Memento memento) {
     pos = memento.pos;
     alive = memento.alive;
     remaining = memento.remaining;
