@@ -14,7 +14,7 @@ import kittens.server.world.ServerPlayer;
  * that would actually want it once one comes close, so a drop in the middle of a fight can be
  * grabbed without breaking off to fetch it.
  */
-public final class EnemyDrop extends Pickup {
+public final class EnemyDrop extends TimedPickup {
   private static final Vec2 SIZE = Vec2.of(GameConfig.PICKUP_SIZE, GameConfig.PICKUP_SIZE);
   private static final float MAGNET_RANGE = 3.5f * GameConfig.TILE;
   /** Faster than a kitten walks, so backing away while firing still collects it. */
@@ -25,12 +25,7 @@ public final class EnemyDrop extends Pickup {
   }
 
   @Override
-  public void tick(double dt, TileMap map, Collection<ServerPlayer> players) {
-    remaining -= dt;
-    if (remaining <= 0) {
-      kill();
-      return;
-    }
+  protected void whileActive(double dt, TileMap map, Collection<ServerPlayer> players) {
     ServerPlayer nearest = null;
     float best = MAGNET_RANGE * MAGNET_RANGE;
     for (ServerPlayer p : players) {

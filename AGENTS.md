@@ -24,7 +24,7 @@ intent. Two constraints from it shape everything here:
    Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
    Abstract Factory in `WeaponFactory`, Builder and Iterator (`TileIterator`/`TileCell`) in `TileMap`,
    Interpreter in `common/map/script/` (`MapExpression`, `MapScriptParser`, `MapScriptContext`),
-   Adapter in the `common/net`
+   Template Method in `TimedPickup`, Adapter in the `common/net`
    transports (`Transport`/`TransportListener`, each adapted over TCP and an in-process loopback),
    Proxy in `TcpTransportProxy` (stands in for a client's `TcpTransport` on the server, see *Transports*),
    Bridge in the pickups (`Pickup` deliveries × `PickupEffect` effects, see *Pickups*), Chain of
@@ -150,6 +150,7 @@ else in `common` is the shared simulation both sides run.
     `Projectile`, `Explosion`, `CheckpointKeeper`, `AreaVisitor` with `BlastVisitor`.
   - `damage/` — `DamageHandler` and its four links.
   - `pickup/` — the pickups' Bridge: `Pickup` with `SupplyCrate`, `Loot` and `EnemyDrop`,
+    `TimedPickup` (the Template Method base for `Loot` and `EnemyDrop`),
     `PickupEffect` with one class per effect (`HealEffect`, `AmmoEffect`, `DoubleDamageEffect`,
     `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`), and `PickupDirector`.
   - `wave/` — `SpawnDirector`, `WavePlan` (what each wave is made of, as a tree) and its parts: `WavePart`,
@@ -467,6 +468,10 @@ Pickups are a **Bridge**. `Pickup` (the abstraction) is *how* an effect reaches 
 `PickupEffect` (the implementor) is *what* it does. Any delivery carries any effect, and `GameWorld`
 handles every pickup through `Pickup` alone (`tick`, `tryCollect`, `shootable`/`takeHit`, `accept`,
 `release`), so a new effect is one class and works in every delivery, and vice versa.
+
+`TimedPickup` fixes the lifetime step in a final `tick`: count down, expire if due, otherwise run
+the optional `whileActive` hook. `Loot` needs no hook; `EnemyDrop` uses it to drift toward a kitten.
+`SupplyCrate` stays directly under `Pickup` because it does not expire.
 
 - **Deliveries:** `SupplyCrate` — `PickupDirector` places one every few seconds up to a cap, on
   plain floor clear of the players and other pickups, contents drawn from a weighted table. It is
