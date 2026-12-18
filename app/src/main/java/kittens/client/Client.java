@@ -10,10 +10,6 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.util.function.Consumer;
-import javax.swing.JComponent;
-import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -24,8 +20,6 @@ import kittens.client.events.GameEvents;
 import kittens.client.game.InputHandler;
 import kittens.client.game.Predictor;
 import kittens.client.game.WorldView;
-import kittens.client.menu.ArsenalMenu;
-import kittens.client.menu.SettingsMenu;
 import kittens.client.render.AssetManager;
 import kittens.client.render.Camera;
 import kittens.client.render.Effects;
@@ -39,10 +33,8 @@ import kittens.common.GameConfig;
 import kittens.common.map.TileMap;
 import kittens.common.math.Vec2;
 import kittens.common.net.EntityState;
-import kittens.common.net.transport.TcpTransport;
 import kittens.common.weapon.Weapon;
 import kittens.common.weapon.WeaponFactory;
-import kittens.server.Server;
 
 /**
  * The game window: wires {@link InputHandler}, {@link Predictor}, {@link WorldView}, {@link Camera},
@@ -71,6 +63,7 @@ public final class Client extends JPanel {
   private final Predictor predictor;
   private final InputHandler input;
   private final GameClient client;
+  private final GameScreenMediator screens;
   private final WeaponFactory family;
   private final Timer frameTimer;
 
@@ -80,8 +73,9 @@ public final class Client extends JPanel {
   private float heardReload;
   private boolean heardNineLives;
 
-  public Client(GameClient client, TileMap map, WeaponFactory family) {
+  public Client(GameClient client, TileMap map, WeaponFactory family, GameScreenMediator screens) {
     this.client = client;
+    this.screens = screens;
     this.map = map;
     this.family = family;
     // Field initializers run before the constructor body, so anything that needs the map is built
@@ -109,39 +103,21 @@ public final class Client extends JPanel {
       @Override
       public void keyPressed(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
-          openSettings();
+          screens.openSettingsFromGame(Client.this, assets);
         }
       }
     });
   }
 
-  /**
-   * The match keeps running behind the menu, so the kitten is left standing still rather than
-   * walking on with whatever was held when Esc was pressed. On the way back the name and colour go
-   * to the server unconditionally: one small message, and nothing to track about what changed.
-   */
-  private void openSettings() {
+  /** The match keeps running behind settings, so release input before leaving this panel. */
+  void settingsOpened() {
     input.release();
-    showSettings((JFrame) SwingUtilities.getWindowAncestor(this), this, assets, true, () -> {
-      frameTimer.setDelay(1000 / Settings.get().display().fps());
-      client.sendProfile();
-    });
   }
 
-  /** Swaps {@code from} for the settings screen; leaving it swaps {@code from} back in. */
-  static void showSettings(JFrame frame, JComponent from, AssetManager assets, boolean inGame,
-      Runnable onReturn) {
-    SettingsMenu menu = new SettingsMenu(windowSize(), assets, inGame, () -> {
-      frame.setContentPane(from);
-      frame.revalidate();
-      frame.repaint();
-      onReturn.run();
-      from.requestFocusInWindow();
-    });
-    frame.setContentPane(menu);
-    frame.revalidate();
-    frame.repaint();
-    menu.requestFocusInWindow();
+  /** Apply settings that take effect on returning, and publish the current profile. */
+  void settingsClosed() {
+    frameTimer.setDelay(1000 / Settings.get().display().fps());
+    client.sendProfile();
   }
 
   /** Fixed-rate: hand the current intent to the server and remember it for reconciliation. */
@@ -280,60 +256,10 @@ public final class Client extends JPanel {
     return Camera.windowSize(RENDER_SCALE);
   }
 
-  /**
-   * Connects with the chosen arsenal, waits for the server's level, then swaps the menu for the
-   * game. The wait blocks, so it runs off the EDT; every outcome is handed back onto it. Offline
-   * starts the server in this process and joins it over the loopback; from there on the game cannot
-   * tell the difference.
-   */
-  private static void join(JFrame frame, String host, WeaponFactory family, boolean offline,
-      Consumer<String> fail) {
-    Thread joiner = new Thread(() -> {
-      GameClient net = null;
-      try {
-        net = new GameClient(offline
-            ? Server.getInstance().loopback().connect()
-            : TcpTransport.connect(host, GameConfig.PORT));
-        net.start(family);
-        TileMap level = net.awaitMap(5000);
-        GameClient joined = net;
-        SwingUtilities.invokeLater(() -> {
-          Client game = new Client(joined, level, family);
-          frame.setContentPane(game);
-          frame.revalidate();
-          game.requestFocusInWindow();
-        });
-      } catch (IOException e) {
-        String where = offline ? "the offline server" : host + ":" + GameConfig.PORT;
-        SwingUtilities.invokeLater(() -> fail.accept("Cannot reach " + where));
-      } catch (InterruptedException | IllegalStateException e) {
-        if (net != null) {
-          net.close(); // otherwise the server keeps an idle kitten for a client that gave up
-        }
-        SwingUtilities.invokeLater(() -> fail.accept("The server did not send a level"));
-      }
-    }, "client-join");
-    joiner.setDaemon(true);
-    joiner.start();
-  }
-
   public static void main(String[] args) {
     Settings.get(); // reads the settings file here, not in the first EDT frame
     SoundSystem.get(); // likewise opens the device and synthesizes
     String host = args.length > 0 ? args[0] : "localhost";
-    SwingUtilities.invokeLater(() -> {
-      JFrame frame = new JFrame("Kittens");
-      AssetManager assets = new AssetManager();
-      ArsenalMenu menu = new ArsenalMenu(assets, windowSize(), host,
-          (family, offline, fail) -> join(frame, host, family, offline, fail));
-      menu.onSettings(() -> showSettings(frame, menu, assets, false, () -> { }));
-      frame.add(menu);
-      frame.pack();
-      frame.setResizable(false);
-      frame.setLocationRelativeTo(null);
-      frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-      frame.setVisible(true);
-      menu.requestFocusInWindow();
-    });
+    SwingUtilities.invokeLater(() -> new GameScreenMediator(host).start());
   }
 }

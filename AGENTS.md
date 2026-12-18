@@ -33,6 +33,7 @@ intent. Two constraints from it shape everything here:
    Memento in the wave checkpoints (`GameWorld.Memento`, kept by `CheckpointKeeper`, see *Checkpoints*),
    Composite in the waves (`WavePart`: leaves `Group` and `Pause`, `WaveComposite`s `Sequence` and
    `Parallel`, see *Waves*),
+   Mediator in `GameScreenMediator` (the arsenal, game and settings screens),
    and Decorator in the client's kitten appearance (`CatRenderer` layers).
    Leave pattern labels accurate when
    touching those classes. Before/after class diagrams for the Chain of Responsibility, State and
@@ -155,10 +156,11 @@ else in `common` is the shared simulation both sides run.
     `ShieldEffect`, `CatnipEffect`, `NineLivesEffect`), and `PickupDirector`.
   - `wave/` — `SpawnDirector`, `WavePlan` (what each wave is made of, as a tree) and its parts: `WavePart`,
     `Group`, `Pause`, `WaveComposite` (`Sequence`, `Parallel`), with `Spawner` as their way to ask for an enemy.
-- **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`) and
-  `Client` (window, timers, scene assembly; its `main` shows `ArsenalMenu` first and only connects
-  once a family is picked — to the host, or offline to a `Server` started in the client's own
-  process), with the rest grouped by feature:
+- **`client/`** — `GameClient` (networking; publishes each snapshot as an immutable `Frame`),
+  `Client` (the in-game panel, timers and scene assembly; its `main` starts the mediator), and
+  `GameScreenMediator` (owns the `JFrame`, switches between `ArsenalMenu`, `Client` and
+  `SettingsMenu`, and starts an online or offline join after an arsenal is picked), with the rest
+  grouped by feature:
   - `game/` — `InputHandler` (keys, mouse, cursor and local weapon commands), `GameCommand`,
     `SwitchWeaponCommand`, `CommandManager` (reversible client actions), `Predictor` (local-player prediction and
     reconciliation), `WorldView` (between-snapshot smoothing, and diffing snapshots into game events).
@@ -374,8 +376,10 @@ the wire stays consistent automatically.
   everything else (input state, prediction, rendering) is Swing EDT only, driven by two `Timer`s.
   The level is the one other thing the reader thread publishes, once, through a second volatile and a
   `CountDownLatch` — `Client` cannot assemble a camera, renderer or predictor around a map it does not
-  have, so `Client.join` waits for it on a `client-join` thread — never the EDT, or the menu would
-  freeze for the wait — and builds the `Client` on the EDT once it arrives.
+  have, so `GameScreenMediator.join` waits for it on a `client-join` thread — never the EDT, or
+  the menu would freeze for the wait — and builds the `Client` on the EDT once it arrives.
+  The mediator also owns every `JFrame` screen swap on the EDT; returning from in-game settings
+  calls `Client.settingsClosed` to refresh its frame rate and send the current profile.
   Audio is the other exception to "EDT only": an `audio-mixer` daemon thread owns the output line, and
   `SoundSystem.play`/`playAt` hand it voices through a queue, so they are safe from any thread.
 
@@ -650,8 +654,8 @@ arrives off the wire.
 Not bugs to fix on sight — context so you don't mistake them for accidents:
 
 - **One menu, no lobby.** The design brief asks for `Screen` states (`MainMenu` / `Lobby` /
-  `InGame`). `ArsenalMenu` and `SettingsMenu` are panels that `Client.main` and
-  `Client.showSettings` swap into the frame, not a screen state machine, so a client still joins the
+  `InGame`). `ArsenalMenu` and `SettingsMenu` are panels that `GameScreenMediator` swaps into
+  the frame, not a lobby state machine, so a client still joins the
   running match the moment it picks an arsenal. The arsenal is chosen once and cannot change until
   the client restarts. `JoinAccepted.mapId` is carried on the wire but read by nobody — it is the
   seam for the rest.
