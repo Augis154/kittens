@@ -1,0 +1,34 @@
+# Warehouse: a 60x36 hall of crate stacks with a loading bay on each side.
+size 60 36
+fill wall
+
+# Main hall
+room 10 6 40 24
+
+# Fifteen 3x2 stacks, with aisles wide enough for any body between them
+repeat i 5 {
+  repeat j 3 {
+    repeat dx 3 {
+      repeat dy 2 {
+        set (15 + i * 7 + dx) (10 + j * 7 + dy) wall
+      }
+    }
+  }
+}
+
+# Loading bays: west, east, north, south
+room 2 14 6 8
+room 52 14 6 8
+room 26 1 8 3
+room 26 32 8 3
+corridor 5 17 11 17
+corridor 54 17 48 17
+corridor 29 2 29 7
+corridor 29 33 29 28
+
+# Spawns placed after corridors so floor carving does not overwrite them
+spawn 4 18
+spawn 55 18
+spawn 30 2
+spawn 30 33
+spawn 30 14

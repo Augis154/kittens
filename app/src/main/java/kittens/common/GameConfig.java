@@ -1,5 +1,7 @@
 package kittens.common;
 
+import java.util.List;
+
 /** Numbers both simulations must agree on. Client-only presentation values live in client/Theme. */
 public final class GameConfig {
   private GameConfig() {}
@@ -10,8 +12,9 @@ public final class GameConfig {
   /** {@code maps/arena.txt} is the older single-screen map, kept for probes. */
   public static final String MAP_RESOURCE = "maps/sewers.txt";
 
-  /** The map-script level an offline player can pick instead of the server's default. */
-  public static final String MAP_SCRIPT_RESOURCE = "maps/courtyard.map";
+  /** The map-script levels an offline player can pick instead of the server's default. */
+  public static final List<String> MAP_SCRIPTS =
+      List.of("maps/courtyard.map", "maps/warehouse.map");
 
   /**
    * When true the server assembles the level with {@code common/map/LevelGenerator} instead of loading

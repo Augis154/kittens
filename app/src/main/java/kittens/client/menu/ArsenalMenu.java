@@ -20,6 +20,7 @@ import javax.swing.JPanel;
 import kittens.client.render.AssetManager;
 import kittens.client.render.Theme;
 import kittens.client.settings.Settings;
+import kittens.common.GameConfig;
 import kittens.common.weapon.Weapon;
 import kittens.common.weapon.WeaponFactory;
 
@@ -27,8 +28,9 @@ import kittens.common.weapon.WeaponFactory;
  * The screen shown before connecting: one card per {@link WeaponFactory}, picked by number key,
  * arrows + Enter, or click, plus a toggle (O or the button) between joining the server at
  * {@code host} and playing offline against a server in this process, and offline a second one (M)
- * between the default level and the map-script one. The {@link Chooser} does the connecting, which takes a while, so the menu shows progress and ignores further picks until the
- * chooser calls its {@code fail} callback (or the game replaces this panel). EDT only, including
+ * cycling through the default level and the {@link GameConfig#MAP_SCRIPTS}. The {@link Chooser} does
+ * the connecting, which takes a while, so the menu shows progress and ignores further picks until
+ * the chooser calls its {@code fail} callback (or the game replaces this panel). EDT only, including
  * {@code fail}.
  */
 public final class ArsenalMenu extends JPanel {
@@ -46,16 +48,17 @@ public final class ArsenalMenu extends JPanel {
   private String error;
   private boolean connecting;
   private boolean offline;
-  private boolean scripted;
+  /** Position in {@link GameConfig#MAP_SCRIPTS}, or -1 for the default level. */
+  private int map = -1;
   private Runnable onSettings = () -> { };
   /** Where the settings and mode buttons were last drawn, for clicks. */
   private Rectangle settingsButton = new Rectangle();
   private Rectangle modeButton = new Rectangle();
   private Rectangle mapButton = new Rectangle();
 
-  /** Starts joining with {@code family}; must call {@code fail} (on the EDT) if it cannot. */
+  /** Starts joining with {@code family}, on {@code mapScript} unless it is null; must call {@code fail} (on the EDT) if it cannot. */
   public interface Chooser {
-    void choose(WeaponFactory family, boolean offline, boolean scripted, Consumer<String> fail);
+    void choose(WeaponFactory family, boolean offline, String mapScript, Consumer<String> fail);
   }
 
   public ArsenalMenu(AssetManager assets, Dimension size, String host, Chooser onChoose) {
@@ -93,7 +96,7 @@ public final class ArsenalMenu extends JPanel {
           return;
         }
         if (mapButton.contains(e.getX(), e.getY())) {
-          toggleMap();
+          nextMap();
           return;
         }
         int hit = cardAt(e.getX(), e.getY());
@@ -128,9 +131,9 @@ public final class ArsenalMenu extends JPanel {
   }
 
   /** Offline only: a server somewhere else has already chosen its level. */
-  private void toggleMap() {
+  private void nextMap() {
     if (!connecting && offline) {
-      scripted = !scripted;
+      map = map + 1 < GameConfig.MAP_SCRIPTS.size() ? map + 1 : -1;
       error = null;
       repaint();
     }
@@ -146,7 +149,7 @@ public final class ArsenalMenu extends JPanel {
       return;
     }
     if (code == KeyEvent.VK_M) {
-      toggleMap();
+      nextMap();
       return;
     }
     int digit = code - KeyEvent.VK_1;
@@ -172,11 +175,25 @@ public final class ArsenalMenu extends JPanel {
     connecting = true;
     error = null;
     repaint();
-    onChoose.choose(families.get(index), offline, offline && scripted, message -> {
+    onChoose.choose(families.get(index), offline, mapScript(), message -> {
       connecting = false;
       error = message;
       repaint();
     });
+  }
+
+  private String mapScript() {
+    return offline && map >= 0 ? GameConfig.MAP_SCRIPTS.get(map) : null;
+  }
+
+  /** "maps/warehouse.map" reads as "Warehouse script". */
+  private String mapName() {
+    if (map < 0) {
+      return "Default";
+    }
+    String path = GameConfig.MAP_SCRIPTS.get(map);
+    String file = path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
+    return Character.toUpperCase(file.charAt(0)) + file.substring(1) + " script";
   }
 
   private Rectangle cardBounds(int index) {
@@ -233,13 +250,13 @@ public final class ArsenalMenu extends JPanel {
       mapButton = new Rectangle();
       return;
     }
-    String label = "Map: " + (scripted ? "Courtyard script" : "Default") + "  ·  M";
+    String label = "Map: " + mapName() + "  ·  M";
     int w = Theme.textWidth(g, Theme.FONT_LABEL, label) + 28;
     mapButton = new Rectangle(20, modeButton.y + modeButton.height + 8, w, 34);
     Theme.panel(g, mapButton.x, mapButton.y, mapButton.width, mapButton.height);
     g.setFont(Theme.FONT_LABEL);
     Theme.shadowedText(g, label, mapButton.x + 14, mapButton.y + 22,
-        scripted ? Theme.ACCENT : Theme.TEXT_DIM);
+        map >= 0 ? Theme.ACCENT : Theme.TEXT_DIM);
   }
 
   private void drawModeButton(Graphics2D g) {

@@ -76,13 +76,13 @@ public final class GameScreenMediator {
   }
 
   /** Joining waits for the server's map off the EDT, then hands the result back to it. */
-  private void join(WeaponFactory family, boolean offline, boolean scripted,
+  private void join(WeaponFactory family, boolean offline, String mapScript,
       Consumer<String> fail) {
     Thread joiner = new Thread(() -> {
       GameClient net = null;
       try {
-        if (scripted) {
-          Server.getInstance().useMapScript(GameConfig.MAP_SCRIPT_RESOURCE);
+        if (mapScript != null) {
+          Server.getInstance().useMapScript(mapScript);
         }
         net = new GameClient(offline
             ? Server.getInstance().loopback().connect()
