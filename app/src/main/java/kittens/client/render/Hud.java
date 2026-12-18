@@ -328,7 +328,8 @@ public final class Hud {
             + keys.label(Action.VOLUME_UP) + " volume " + Math.round(audio.volume() * 100) + "%";
     g.setFont(Theme.FONT_SMALL);
     Theme.shadowedText(g, move + " move · mouse aim · click fire · 1-" + v.family().size()
-        + " weapon · " + keys.label(Action.RELOAD) + " reload · " + sound + " · Esc settings",
+        + " weapon · Z undo · " + keys.label(Action.RELOAD) + " reload · " + sound
+        + " · Esc settings",
         MARGIN, height - MARGIN - 4, Theme.TEXT_FAINT);
   }
 

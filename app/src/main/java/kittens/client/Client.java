@@ -160,7 +160,7 @@ public final class Client extends JPanel {
     if (input.firing() && slot != 0 && f.empty(slot)) {
       // Nothing left in this one: click, and fall back to the sidearm, which never runs dry.
       events.publish(new GameEvent.WeaponEmpty());
-      input.select(0);
+      input.switchWeapon(0);
       slot = 0;
     }
     if (input.firing() && f.reload() <= 0f && f.ammo() > 0) {

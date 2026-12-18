@@ -17,9 +17,11 @@ intent. Two constraints from it shape everything here:
    **Do not refactor code into additional design patterns unless asked.** Keep the core free of
    rendering and socket code so later patterns have clean seams. Strategy now selects enemy movement
    in `Enemy`; other patterns already present include Singleton weapons shared by every `Arsenal`,
-   Singleton `Server`, `SoundSystem` and `Settings`, Command in `InputCommand`, Facade in `GameWorld`
-   and `AudioControls`, Observer in `GameEvents`, Game Loop in `ServerLoop`, Flyweight in
-   `TileFlyweight`/`TileFlyweightFactory` (and Flyweight cache in `AssetManager`), Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
+   Singleton `Server`, `SoundSystem` and `Settings`, Command in `InputCommand` and the client's
+   reversible weapon selection (`GameCommand`, `SwitchWeaponCommand`, `CommandManager`),
+   Facade in `GameWorld` and `AudioControls`, Observer in `GameEvents`, Game Loop in `ServerLoop`,
+   Flyweight in `TileFlyweight`/`TileFlyweightFactory` (and the cache in `AssetManager`),
+   Factory and Prototype in `EnemyFactory` (managing and cloning `Enemy` archetypes),
    Abstract Factory in `WeaponFactory`, Builder and Iterator (`TileIterator`/`TileCell`) in `TileMap`,
    Interpreter in `common/map/script/` (`MapExpression`, `MapScriptParser`, `MapScriptContext`),
    Adapter in the `common/net`
@@ -156,7 +158,8 @@ else in `common` is the shared simulation both sides run.
   `Client` (window, timers, scene assembly; its `main` shows `ArsenalMenu` first and only connects
   once a family is picked — to the host, or offline to a `Server` started in the client's own
   process), with the rest grouped by feature:
-  - `game/` — `InputHandler` (keys, mouse, cursor), `Predictor` (local-player prediction and
+  - `game/` — `InputHandler` (keys, mouse, cursor and local weapon commands), `GameCommand`,
+    `SwitchWeaponCommand`, `CommandManager` (reversible client actions), `Predictor` (local-player prediction and
     reconciliation), `WorldView` (between-snapshot smoothing, and diffing snapshots into game events).
   - `render/` — `Renderer` (arena drawing), `TileFlyweight`/`TileFlyweightFactory` (shared tile
     flyweights: `FloorTileFlyweight`, `SpawnTileFlyweight`, `WallTileFlyweight`), `Hud` (screen-space overlay), `Camera` (viewport, follow,
@@ -232,6 +235,11 @@ every player is downed.
 the local player immediately, then on each new snapshot (detected by the `Frame`'s tick changing)
 re-anchors to the authoritative position and replays inputs the server hasn't acked, easing small
 errors and hard-snapping past a threshold.
+
+Weapon selection is a client-side Command: digit keys and the empty-weapon sidearm fallback execute
+`SwitchWeaponCommand` through `CommandManager`; `Z` undoes the latest successful selection. Invalid
+and unchanged selections never enter the history. Undo changes the local slot, which the next normal
+`InputCommand` sends to the server; `ServerPlayer` still validates and applies it through `Arsenal`.
 
 Everything the local player does *not* control is smoothed by `WorldView` instead: remote players
 and enemies are eased exponentially toward their snapshot positions, and bullets are dead-reckoned

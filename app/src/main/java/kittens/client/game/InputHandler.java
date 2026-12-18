@@ -40,6 +40,7 @@ public final class InputHandler {
   private boolean firing;
   private boolean reloadRequested;
   private final WeaponFactory family;
+  private final CommandManager commands = new CommandManager();
   private int slot; // 0, the sidearm
   private int mouseX;
   private int mouseY;
@@ -109,12 +110,26 @@ public final class InputHandler {
     return family.weaponAt(slot);
   }
 
-  /** Draws the weapon in {@code chosen}, with the switch click if it changed. */
-  public void select(int chosen) {
-    if (slot != chosen) {
-      slot = chosen;
-      SoundSystem.get().play(Sound.SWITCH);
+  /** Changes the local selection if valid, with the existing switch click. */
+  boolean select(int chosen) {
+    if (chosen < 0 || chosen >= family.size() || slot == chosen) {
+      return false;
     }
+    slot = chosen;
+    SoundSystem.get().play(Sound.SWITCH);
+    return true;
+  }
+
+  String weaponName(int at) {
+    return family.weaponAt(at).displayName();
+  }
+
+  public void switchWeapon(int chosen) {
+    commands.execute(new SwitchWeaponCommand(this, chosen));
+  }
+
+  void undoWeaponSwitch() {
+    commands.undo();
   }
 
   public int mouseX() {
@@ -144,7 +159,17 @@ public final class InputHandler {
 
   private void onKeyPressed(int code) {
     if (code >= KeyEvent.VK_1 && code < KeyEvent.VK_1 + family.size()) {
-      select(code - KeyEvent.VK_1);
+      switchWeapon(code - KeyEvent.VK_1);
+      return;
+    }
+    if (code == KeyEvent.VK_Z) {
+      Timer grace = pendingRelease.remove(code);
+      if (grace != null) {
+        grace.stop();
+      }
+      if (held.add(code)) {
+        undoWeaponSwitch();
+      }
       return;
     }
     if (keys.is(Action.MUTE, code)) {
