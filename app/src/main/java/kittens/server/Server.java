@@ -34,19 +34,35 @@ import kittens.server.world.GameWorld;
 public final class Server {
   private static final Server INSTANCE = new Server();
 
-  private final GameWorld world;
+  /** Built with {@link #level} on first use, so {@link #useMapScript} can choose it beforehand. */
+  private GameWorld world;
   private final CheckpointKeeper checkpoints = new CheckpointKeeper();
   /** Built once, so every client sees the same arena; its glyph rows are what goes on the wire. */
-  private final TileMap level;
+  private TileMap level;
   private final Map<Integer, Transport> clients = new ConcurrentHashMap<>();
   /** Atomic because each listener accepts on its own thread. */
   private final AtomicInteger nextPlayerId = new AtomicInteger();
   private final AtomicBoolean loopStarted = new AtomicBoolean();
   private LoopbackListener loopback; // guarded by this
 
-  private Server() {
-    this.level = buildLevel();
-    this.world = new GameWorld(level);
+  private Server() {}
+
+  /**
+   * Plays the level a map script describes instead of the default. Ignored once a level exists, since
+   * a running world cannot change arenas.
+   */
+  public synchronized void useMapScript(String resourceName) {
+    if (level == null) {
+      level = TileMap.fromScriptResource(resourceName, GameConfig.TILE);
+      world = new GameWorld(level);
+    }
+  }
+
+  private synchronized void buildDefaultWorld() {
+    if (level == null) {
+      level = buildLevel();
+      world = new GameWorld(level);
+    }
   }
 
   /**
@@ -98,6 +114,7 @@ public final class Server {
    * the simulation starts with the first.
    */
   private void listen(TransportListener listener) throws IOException {
+    buildDefaultWorld();
     if (loopStarted.compareAndSet(false, true)) {
       new ServerLoop(GameConfig.TICK_HZ, this::tick).start();
     }

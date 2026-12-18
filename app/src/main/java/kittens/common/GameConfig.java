@@ -10,6 +10,9 @@ public final class GameConfig {
   /** {@code maps/arena.txt} is the older single-screen map, kept for probes. */
   public static final String MAP_RESOURCE = "maps/sewers.txt";
 
+  /** The map-script level an offline player can pick instead of the server's default. */
+  public static final String MAP_SCRIPT_RESOURCE = "maps/courtyard.map";
+
   /**
    * When true the server assembles the level with {@code common/map/LevelGenerator} instead of loading
    * {@link #MAP_RESOURCE}, and sends the assembled level to clients on join.

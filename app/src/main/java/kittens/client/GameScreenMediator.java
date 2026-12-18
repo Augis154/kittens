@@ -76,10 +76,14 @@ public final class GameScreenMediator {
   }
 
   /** Joining waits for the server's map off the EDT, then hands the result back to it. */
-  private void join(WeaponFactory family, boolean offline, Consumer<String> fail) {
+  private void join(WeaponFactory family, boolean offline, boolean scripted,
+      Consumer<String> fail) {
     Thread joiner = new Thread(() -> {
       GameClient net = null;
       try {
+        if (scripted) {
+          Server.getInstance().useMapScript(GameConfig.MAP_SCRIPT_RESOURCE);
+        }
         net = new GameClient(offline
             ? Server.getInstance().loopback().connect()
             : TcpTransport.connect(host, GameConfig.PORT));
@@ -93,7 +97,7 @@ public final class GameScreenMediator {
       } catch (IOException e) {
         String where = offline ? "the offline server" : host + ":" + GameConfig.PORT;
         SwingUtilities.invokeLater(() -> fail.accept("Cannot reach " + where));
-      } catch (InterruptedException | IllegalStateException e) {
+      } catch (InterruptedException | IllegalStateException | IllegalArgumentException e) {
         if (net != null) {
           net.close(); // otherwise the server keeps an idle kitten for a client that gave up
         }

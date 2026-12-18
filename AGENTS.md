@@ -209,7 +209,9 @@ generator breaks.
 room. `LEVEL_SEED` 0 means the clock. The server is the only place a level is chosen and it **sends the
 assembled level over the wire** as glyph rows, so the client never runs the generator and never has to
 agree on a seed; `TileMap.rows()` is the wire shape and `fromText` is its inverse. With procedural
-generation off, `GameConfig.MAP_RESOURCE` picks the hand-authored map instead.
+generation off, `GameConfig.MAP_RESOURCE` picks the hand-authored map instead. Offline, the arsenal
+menu's M toggle swaps either for the script at `GameConfig.MAP_SCRIPT_RESOURCE`, through
+`Server.useMapScript`, which must run before the loopback starts.
 
 Plain `.` floor is also where pickups land: `floorPoints()` is every open cell that is *not* a spawn, so
 marking a cell `S` takes it out of the pickup pool as well as adding a wave entrance.

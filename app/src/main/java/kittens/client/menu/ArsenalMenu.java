@@ -26,8 +26,8 @@ import kittens.common.weapon.WeaponFactory;
 /**
  * The screen shown before connecting: one card per {@link WeaponFactory}, picked by number key,
  * arrows + Enter, or click, plus a toggle (O or the button) between joining the server at
- * {@code host} and playing offline against a server in this process. The {@link Chooser} does the
- * connecting, which takes a while, so the menu shows progress and ignores further picks until the
+ * {@code host} and playing offline against a server in this process, and offline a second one (M)
+ * between the default level and the map-script one. The {@link Chooser} does the connecting, which takes a while, so the menu shows progress and ignores further picks until the
  * chooser calls its {@code fail} callback (or the game replaces this panel). EDT only, including
  * {@code fail}.
  */
@@ -46,14 +46,16 @@ public final class ArsenalMenu extends JPanel {
   private String error;
   private boolean connecting;
   private boolean offline;
+  private boolean scripted;
   private Runnable onSettings = () -> { };
   /** Where the settings and mode buttons were last drawn, for clicks. */
   private Rectangle settingsButton = new Rectangle();
   private Rectangle modeButton = new Rectangle();
+  private Rectangle mapButton = new Rectangle();
 
   /** Starts joining with {@code family}; must call {@code fail} (on the EDT) if it cannot. */
   public interface Chooser {
-    void choose(WeaponFactory family, boolean offline, Consumer<String> fail);
+    void choose(WeaponFactory family, boolean offline, boolean scripted, Consumer<String> fail);
   }
 
   public ArsenalMenu(AssetManager assets, Dimension size, String host, Chooser onChoose) {
@@ -90,6 +92,10 @@ public final class ArsenalMenu extends JPanel {
           toggleMode();
           return;
         }
+        if (mapButton.contains(e.getX(), e.getY())) {
+          toggleMap();
+          return;
+        }
         int hit = cardAt(e.getX(), e.getY());
         if (hit >= 0) {
           choose(hit);
@@ -121,6 +127,15 @@ public final class ArsenalMenu extends JPanel {
     }
   }
 
+  /** Offline only: a server somewhere else has already chosen its level. */
+  private void toggleMap() {
+    if (!connecting && offline) {
+      scripted = !scripted;
+      error = null;
+      repaint();
+    }
+  }
+
   private void onKey(int code) {
     if (code == KeyEvent.VK_S) {
       openSettings();
@@ -128,6 +143,10 @@ public final class ArsenalMenu extends JPanel {
     }
     if (code == KeyEvent.VK_O) {
       toggleMode();
+      return;
+    }
+    if (code == KeyEvent.VK_M) {
+      toggleMap();
       return;
     }
     int digit = code - KeyEvent.VK_1;
@@ -153,7 +172,7 @@ public final class ArsenalMenu extends JPanel {
     connecting = true;
     error = null;
     repaint();
-    onChoose.choose(families.get(index), offline, message -> {
+    onChoose.choose(families.get(index), offline, offline && scripted, message -> {
       connecting = false;
       error = message;
       repaint();
@@ -201,10 +220,26 @@ public final class ArsenalMenu extends JPanel {
       centered(g, error, Theme.FONT_LABEL, footerY - 26, Theme.DANGER);
     }
     centered(g, "Press 1-" + families.size()
-        + " or click   ·   ←/→ and Enter   ·   O online/offline   ·   S settings",
+        + " or click   ·   ←/→ and Enter   ·   O online/offline   ·   "
+        + (offline ? "M map   ·   " : "") + "S settings",
         Theme.FONT_SMALL, footerY, Theme.TEXT_FAINT);
     drawSettingsButton(g);
     drawModeButton(g);
+    drawMapButton(g);
+  }
+
+  private void drawMapButton(Graphics2D g) {
+    if (!offline) {
+      mapButton = new Rectangle();
+      return;
+    }
+    String label = "Map: " + (scripted ? "Courtyard script" : "Default") + "  ·  M";
+    int w = Theme.textWidth(g, Theme.FONT_LABEL, label) + 28;
+    mapButton = new Rectangle(20, modeButton.y + modeButton.height + 8, w, 34);
+    Theme.panel(g, mapButton.x, mapButton.y, mapButton.width, mapButton.height);
+    g.setFont(Theme.FONT_LABEL);
+    Theme.shadowedText(g, label, mapButton.x + 14, mapButton.y + 22,
+        scripted ? Theme.ACCENT : Theme.TEXT_DIM);
   }
 
   private void drawModeButton(Graphics2D g) {
